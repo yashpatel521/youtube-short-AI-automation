@@ -2,10 +2,11 @@ from typing import List, Dict, Any
 import edge_tts
 from app.config import TEMP_DIR
 
-async def synthesize_speech_async(text: str, voice: str = "en-US-GuyNeural", temp_prefix: str = "") -> List[Dict[str, Any]]:
+async def synthesize_speech_async(text: str, voice: str = "en-US-GuyNeural", temp_prefix: str = "", rate: str = "+12%") -> List[Dict[str, Any]]:
     """
     Synthesizes text into speech and extracts word-level boundary timestamps.
     Handles empty text, voice fallbacks, and edge-tts error recovery cleanly.
+    Applies +12% pacing speed by default for fast, high-retention vertical Shorts narration.
     """
     clean_text = (text or "").strip()
     if not clean_text:
@@ -21,7 +22,7 @@ async def synthesize_speech_async(text: str, voice: str = "en-US-GuyNeural", tem
         nonlocal words_data
         words_data = []
         try:
-            communicate = edge_tts.Communicate(clean_text, v, boundary="WordBoundary")
+            communicate = edge_tts.Communicate(clean_text, v, rate=rate, boundary="WordBoundary")
             with open(audio_path, "wb") as f:
                 async for chunk in communicate.stream():
                     if chunk["type"] == "audio":
@@ -49,13 +50,16 @@ async def synthesize_speech_async(text: str, voice: str = "en-US-GuyNeural", tem
 
     # If still no word boundary timestamps were yielded, generate synthetic word timings
     if not words_data and audio_path.exists():
-        import moviepy.editor as mp
         try:
-            from moviepy.audio.io.AudioFileClip import AudioFileClip
+            try:
+                from moviepy.audio.io.AudioFileClip import AudioFileClip
+            except ImportError:
+                from moviepy import AudioFileClip
             ac = AudioFileClip(str(audio_path))
             total_dur = ac.duration
             ac.close()
-        except Exception:
+        except Exception as dur_err:
+            print(f"Notice: could not read audio duration via AudioFileClip: {dur_err}")
             total_dur = 15.0
             
         raw_words = clean_text.split()

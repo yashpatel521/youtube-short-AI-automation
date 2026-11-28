@@ -81,6 +81,37 @@ class VideoEngine:
 
         img.save(self.subscribe_badge_path, "PNG")
 
+    def _resolve_background_music(self, requested_music: Optional[str] = None, hint_query: str = "") -> Optional[Path]:
+        """Resolves an appropriate background music track from assets/music/ if none provided."""
+        if requested_music and os.path.exists(requested_music):
+            return Path(requested_music)
+        
+        music_dir = self.assets_dir / "music"
+        if not music_dir.exists():
+            return None
+            
+        tracks = list(music_dir.glob("*.wav")) + list(music_dir.glob("*.mp3"))
+        if not tracks:
+            return None
+
+        # Keyword matching heuristic
+        hint_lower = (hint_query or "").lower()
+        if any(w in hint_lower for w in ["dark", "mystery", "creepy", "crime", "secret", "horror", "disappear"]):
+            target = music_dir / "dark_mystery.wav"
+            if target.exists():
+                return target
+        elif any(w in hint_lower for w in ["tension", "suspense", "trading", "urgent", "news", "geopolitical", "market", "shock", "warning", "what if"]):
+            target = music_dir / "suspense_tension.wav"
+            if target.exists():
+                return target
+        elif any(w in hint_lower for w in ["funny", "comedy", "meme", "pov", "upbeat", "laugh", "happy", "relatable"]):
+            target = music_dir / "upbeat_viral.wav"
+            if target.exists():
+                return target
+
+        # Default fallback
+        return random.choice(tracks)
+
     async def synthesize_speech(self, text: str, voice: str = "en-US-EmmaMultilingualNeural", temp_prefix: str = "") -> List[Dict[str, Any]]:
         return await synthesize_speech_async(text, voice, temp_prefix)
 
@@ -364,9 +395,10 @@ class VideoEngine:
 
             # Step 7: Combine Audio Tracks
             final_audio = voice_audio_clip
-            if music_path and os.path.exists(music_path):
+            resolved_music = self._resolve_background_music(music_path, pexels_query)
+            if resolved_music and resolved_music.exists():
                 try:
-                    bg_music = AudioFileClip(music_path)
+                    bg_music = AudioFileClip(str(resolved_music))
                     if bg_music.duration < duration:
                         from moviepy.audio.fx.AudioLoop import AudioLoop
                         bg_music = AudioLoop(duration=duration).apply(bg_music)
@@ -375,6 +407,7 @@ class VideoEngine:
                     
                     bg_music = bg_music.with_volume_scaled(music_volume)
                     final_audio = CompositeAudioClip([voice_audio_clip, bg_music])
+                    print(f"Mixed background music: {resolved_music.name} at volume {music_volume}")
                 except Exception as e:
                     print(f"Error loading background music: {e}. Playing narration only.")
 

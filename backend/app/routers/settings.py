@@ -7,9 +7,10 @@ from app.config import (
     CLIENT_SECRETS_FILE, GEMINI_API_KEY, PEXELS_API_KEY, REPLICATE_API_TOKEN, PORT
 )
 from app.services import db_service, youtube_service
-from app.models import SettingsRequest, QualityReviewRequest
+from app.models import SettingsRequest
 
 router = APIRouter(prefix="/api", tags=["settings"])
+
 
 @router.get("/status")
 def get_status():
@@ -17,12 +18,13 @@ def get_status():
     return {
         "status": "online",
         "youtube_authenticated": youtube_service.is_authenticated(),
-        "client_secrets_configured": CLIENT_SECRETS_FILE.exists()
+        "client_secrets_configured": CLIENT_SECRETS_FILE.exists(),
     }
+
 
 @router.get("/settings")
 def get_keys_settings():
-    """Returns local API key names and configurations (without showing full key values)."""
+    """Returns configured key flags and active OAuth client ID without exposing secrets."""
     client_secrets = {}
     if CLIENT_SECRETS_FILE.exists():
         try:
@@ -32,20 +34,22 @@ def get_keys_settings():
             pass
 
     return {
-        "gemini_api_key_configured": bool(GEMINI_API_KEY),
-        "pexels_api_key_configured": bool(PEXELS_API_KEY),
+        "gemini_api_key_configured": bool(os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY),
+        "pexels_api_key_configured": bool(os.getenv("PEXELS_API_KEY") or PEXELS_API_KEY),
         "replicate_api_token_configured": bool(os.getenv("REPLICATE_API_TOKEN") or REPLICATE_API_TOKEN),
         "youtube_client_secrets_configured": CLIENT_SECRETS_FILE.exists(),
-        "client_id": client_secrets.get("web", {}).get("client_id", "") or client_secrets.get("installed", {}).get("client_id", "")
+        "client_id": client_secrets.get("web", {}).get("client_id", "")
+        or client_secrets.get("installed", {}).get("client_id", ""),
     }
+
 
 @router.post("/settings")
 def update_settings(req: SettingsRequest):
-    """Updates API keys and Google client_secrets.json files dynamically."""
+    """Updates API keys in .env/os.environ and Google client_secrets.json dynamically."""
     try:
         env_path = Path(__file__).resolve().parent.parent.parent / ".env"
         env_lines = []
-        
+
         if env_path.exists():
             with open(env_path, "r") as f:
                 env_lines = f.readlines()
@@ -56,7 +60,6 @@ def update_settings(req: SettingsRequest):
                 k, v = line.split("=", 1)
                 config_map[k.strip()] = v.strip()
 
-        # Update values
         if req.gemini_api_key is not None:
             config_map["GEMINI_API_KEY"] = req.gemini_api_key
             os.environ["GEMINI_API_KEY"] = req.gemini_api_key
@@ -71,7 +74,6 @@ def update_settings(req: SettingsRequest):
             for k, v in config_map.items():
                 f.write(f"{k}={v}\n")
 
-        # Dynamically write client secrets if provided
         if req.youtube_client_id and req.youtube_client_secret:
             secrets_data = {
                 "installed": {
@@ -80,7 +82,7 @@ def update_settings(req: SettingsRequest):
                     "auth_uri": "https://accounts.google.com/o/oauth2/auth",
                     "token_uri": "https://oauth2.googleapis.com/token",
                     "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
-                    "redirect_uris": [f"http://localhost:{PORT}/api/youtube/callback"]
+                    "redirect_uris": [f"http://localhost:{PORT}/api/youtube/callback"],
                 }
             }
             with open(CLIENT_SECRETS_FILE, "w") as f:
@@ -90,32 +92,12 @@ def update_settings(req: SettingsRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to update settings: {str(e)}")
 
+
 @router.post("/database/reset")
 def reset_database_endpoint():
-    """Drops all database tables and recreates/re-seeds the default templates."""
+    """Drops database tables, empties local media folders, and re-initializes schema."""
     try:
         db_service.reset_db()
-        return {"success": True, "message": "Database reset completed successfully and default data re-seeded."}
+        return {"success": True, "message": "Database reset completed successfully and local folders cleaned."}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to reset database: {str(e)}")
-
-@router.get("/quality/reviews")
-def get_quality_reviews():
-    """Retrieves all submitted quality ratings and scored history logs."""
-    return {"reviews": db_service.get_quality_reviews()}
-
-@router.post("/quality/review")
-def save_quality_review(req: QualityReviewRequest):
-    """Saves or updates a user quality and animation review for a video."""
-    try:
-        db_service.save_quality_review(
-            filename=req.filename,
-            script_text=req.script_text,
-            visual_rating=req.visual_rating,
-            audio_rating=req.audio_rating,
-            pacing_rating=req.pacing_rating,
-            notes=req.notes
-        )
-        return {"success": True, "message": "Quality review saved successfully."}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to save quality review: {str(e)}")

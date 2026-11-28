@@ -1,4 +1,22 @@
 import React, { useState, useEffect } from 'react';
+import {
+  ArrowsClockwise,
+  ChatCircle,
+  CheckCircle,
+  Clock,
+  Gear,
+  PaperPlaneTilt,
+  Pause,
+  Play,
+  Plus,
+  Robot,
+  Scroll,
+  Sparkle,
+  Target,
+  Trash,
+  Warning,
+} from '@phosphor-icons/react';
+import PageShell from '../components/PageShell';
 
 interface CommentItem {
   id: number;
@@ -45,24 +63,23 @@ export default function AutoReplyComments() {
     check_interval_minutes: 5,
     ai_tone: 'Enthusiastic & Friendly',
     include_cta: 1,
-    cta_text: 'Thanks for watching! Subscribe for daily viral Shorts! 🔔',
-    bot_running: true
+    cta_text: 'Thanks for watching! Subscribe for daily viral Shorts!',
+    bot_running: true,
   });
   const [rules, setRules] = useState<CommentRule[]>([]);
-  
+
   const [fetchingApi, setFetchingApi] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'replied'>('all');
-  
-  // Custom reply draft state per comment ID
+
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [generatingAi, setGeneratingAi] = useState<Record<string, boolean>>({});
   const [postingReply, setPostingReply] = useState<Record<string, boolean>>({});
-  
-  // Rule creation modal / inline state
+
   const [newRuleName, setNewRuleName] = useState('');
   const [newRuleKeyword, setNewRuleKeyword] = useState('');
   const [newRuleMode, setNewRuleMode] = useState('template');
   const [newRuleTemplate, setNewRuleTemplate] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
 
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -75,21 +92,18 @@ export default function AutoReplyComments() {
 
   const loadData = async () => {
     try {
-      // Fetch settings
       const sRes = await fetch(`${backendUrl}/api/comments/settings`);
       if (sRes.ok) {
         const sData = await sRes.json();
         setSettings(sData);
       }
 
-      // Fetch comments
       const cRes = await fetch(`${backendUrl}/api/comments`);
       if (cRes.ok) {
         const cData = await cRes.json();
         setComments(cData.comments || []);
       }
 
-      // Fetch rules
       const rRes = await fetch(`${backendUrl}/api/comments/rules`);
       if (rRes.ok) {
         const rData = await rRes.json();
@@ -119,7 +133,7 @@ export default function AutoReplyComments() {
       } else {
         showToast('error', 'Failed to fetch YouTube comments.');
       }
-    } catch (err) {
+    } catch {
       showToast('error', 'Network error fetching comments.');
     } finally {
       setFetchingApi(false);
@@ -131,24 +145,24 @@ export default function AutoReplyComments() {
       const res = await fetch(`${backendUrl}/api/comments/toggle-bot`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active })
+        body: JSON.stringify({ active }),
       });
       if (res.ok) {
         const data = await res.json();
-        setSettings(prev => ({
+        setSettings((prev) => ({
           ...prev,
           is_enabled: data.is_enabled ? 1 : 0,
-          bot_running: data.bot_running
+          bot_running: data.bot_running,
         }));
         showToast('success', active ? 'Auto-reply bot activated!' : 'Auto-reply bot paused.');
       }
-    } catch (err) {
+    } catch {
       showToast('error', 'Error toggling bot state.');
     }
   };
 
   const handleGenerateAiReply = async (comment: CommentItem) => {
-    setGeneratingAi(prev => ({ ...prev, [comment.comment_id]: true }));
+    setGeneratingAi((prev) => ({ ...prev, [comment.comment_id]: true }));
     try {
       const res = await fetch(`${backendUrl}/api/comments/generate-ai-reply`, {
         method: 'POST',
@@ -157,19 +171,19 @@ export default function AutoReplyComments() {
           comment_text: comment.comment_text,
           video_title: comment.video_title,
           tone: settings.ai_tone,
-          cta_text: settings.include_cta ? settings.cta_text : null
-        })
+          cta_text: settings.include_cta ? settings.cta_text : null,
+        }),
       });
       if (res.ok) {
         const data = await res.json();
-        setReplyDrafts(prev => ({ ...prev, [comment.comment_id]: data.reply_text }));
+        setReplyDrafts((prev) => ({ ...prev, [comment.comment_id]: data.reply_text }));
       } else {
         showToast('error', 'Failed to generate AI reply.');
       }
-    } catch (err) {
+    } catch {
       showToast('error', 'Error generating AI reply.');
     } finally {
-      setGeneratingAi(prev => ({ ...prev, [comment.comment_id]: false }));
+      setGeneratingAi((prev) => ({ ...prev, [comment.comment_id]: false }));
     }
   };
 
@@ -180,7 +194,7 @@ export default function AutoReplyComments() {
       return;
     }
 
-    setPostingReply(prev => ({ ...prev, [comment.comment_id]: true }));
+    setPostingReply((prev) => ({ ...prev, [comment.comment_id]: true }));
     try {
       const res = await fetch(`${backendUrl}/api/comments/reply`, {
         method: 'POST',
@@ -188,8 +202,8 @@ export default function AutoReplyComments() {
         body: JSON.stringify({
           comment_id: comment.comment_id,
           reply_text: textToPost,
-          rule_id: comment.rule_id
-        })
+          rule_id: comment.rule_id,
+        }),
       });
       if (res.ok) {
         showToast('success', `Replied to ${comment.author_name}!`);
@@ -198,14 +212,15 @@ export default function AutoReplyComments() {
         const data = await res.json();
         showToast('error', data.detail || 'Failed to post reply.');
       }
-    } catch (err) {
+    } catch {
       showToast('error', 'Error posting reply.');
     } finally {
-      setPostingReply(prev => ({ ...prev, [comment.comment_id]: false }));
+      setPostingReply((prev) => ({ ...prev, [comment.comment_id]: false }));
     }
   };
 
   const handleSaveSettings = async () => {
+    setSavingSettings(true);
     try {
       const res = await fetch(`${backendUrl}/api/comments/settings`, {
         method: 'POST',
@@ -215,16 +230,18 @@ export default function AutoReplyComments() {
           check_interval_minutes: settings.check_interval_minutes,
           ai_tone: settings.ai_tone,
           include_cta: settings.include_cta,
-          cta_text: settings.cta_text
-        })
+          cta_text: settings.cta_text,
+        }),
       });
       if (res.ok) {
         const data = await res.json();
         setSettings(data);
         showToast('success', 'Auto-reply settings saved!');
       }
-    } catch (err) {
+    } catch {
       showToast('error', 'Failed to save settings.');
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -243,8 +260,8 @@ export default function AutoReplyComments() {
           keyword: newRuleKeyword,
           reply_mode: newRuleMode,
           template_text: newRuleTemplate,
-          is_active: 1
-        })
+          is_active: 1,
+        }),
       });
       if (res.ok) {
         showToast('success', `Rule '${newRuleName}' created!`);
@@ -253,7 +270,7 @@ export default function AutoReplyComments() {
         setNewRuleTemplate('');
         loadData();
       }
-    } catch (err) {
+    } catch {
       showToast('error', 'Failed to create rule.');
     }
   };
@@ -265,505 +282,571 @@ export default function AutoReplyComments() {
         showToast('success', 'Rule deleted.');
         loadData();
       }
-    } catch (err) {
+    } catch {
       showToast('error', 'Failed to delete rule.');
     }
   };
 
-  const filteredComments = comments.filter(c => {
+  const filteredComments = comments.filter((c) => {
     if (statusFilter === 'pending') return c.reply_status === 'pending';
     if (statusFilter === 'replied') return c.reply_status === 'replied';
     return true;
   });
 
-  const totalReplied = comments.filter(c => c.reply_status === 'replied').length;
-  const totalPending = comments.filter(c => c.reply_status === 'pending').length;
+  const totalReplied = comments.filter((c) => c.reply_status === 'replied').length;
+  const totalPending = comments.filter((c) => c.reply_status === 'pending').length;
 
   return (
-    <div className="w-full min-h-full p-6 max-w-7xl mx-auto space-y-6 pb-28">
-      {/* Toast Notification */}
-      {notification && (
-        <div className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border text-sm font-medium transition-all ${
-          notification.type === 'success' 
-            ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200 shadow-emerald-900/30' 
-            : 'bg-rose-950/90 border-rose-500/50 text-rose-200 shadow-rose-900/30'
-        }`}>
-          <span>{notification.type === 'success' ? '✅' : '⚠️'}</span>
-          <span>{notification.message}</span>
-        </div>
-      )}
+    <PageShell title="Auto Reply">
+      <div className="w-full space-y-6 pb-16">
+        {/* Toast Notification */}
+        {notification && (
+          <div
+            role={notification.type === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-2xl backdrop-blur-xl shadow-2xl flex items-center gap-3 border text-sm font-medium ${
+              notification.type === 'success'
+                ? 'bg-emerald-950/85 border-emerald-400/40 text-emerald-100'
+                : 'bg-red-950/85 border-red-400/40 text-red-100'
+            }`}
+          >
+            {notification.type === 'success' ? (
+              <CheckCircle size={18} weight="fill" className="text-emerald-400 shrink-0" aria-hidden="true" />
+            ) : (
+              <Warning size={18} weight="fill" className="text-red-400 shrink-0" aria-hidden="true" />
+            )}
+            <span>{notification.message}</span>
+          </div>
+        )}
 
-      {/* Top Header Card */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-violet-900/40 via-purple-900/20 to-zinc-900 border border-violet-500/20 p-6 backdrop-blur-xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">💬</span>
-              <h1 className="text-2xl font-extrabold text-white tracking-tight">Auto Reply to Comments</h1>
-              <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 ${
-                settings.is_enabled 
-                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' 
-                  : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
-              }`}>
-                <span className={`w-2 h-2 rounded-full ${settings.is_enabled ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'}`}></span>
-                {settings.is_enabled ? 'Bot Active' : 'Bot Paused'}
-              </span>
+        {/* Top Header Card */}
+        <div className="glass-panel mesh-gradient p-6 overflow-hidden">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-3 flex-wrap">
+                <ChatCircle size={24} weight="regular" className="text-emerald-400 shrink-0" aria-hidden="true" />
+                <h2 className="text-xl md:text-2xl font-bold text-slate-50 tracking-tight">
+                  Auto Reply to Comments
+                </h2>
+                <span className={`badge ${settings.is_enabled ? 'badge-green' : 'badge-slate'} font-mono`}>
+                  {settings.is_enabled ? 'BOT ACTIVE' : 'BOT PAUSED'}
+                </span>
+              </div>
+              <p className="text-slate-300 text-sm">
+                Automatically respond to YouTube Shorts comments using Gemini AI and keyword trigger rules.
+              </p>
             </div>
-            <p className="text-zinc-400 text-sm">
-              Automatically respond to YouTube Shorts comments using Gemini 2.5 AI & trigger rules.
-            </p>
-          </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleSyncFetch}
-              disabled={fetchingApi}
-              className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-sm font-semibold border border-zinc-700 flex items-center gap-2 transition-all disabled:opacity-50"
-            >
-              <svg className={`w-4 h-4 ${fetchingApi ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              {fetchingApi ? 'Syncing YouTube...' : 'Sync & Fetch Comments'}
-            </button>
-
-            <button
-              onClick={() => handleToggleBot(!settings.is_enabled)}
-              className={`px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 transition-all shadow-lg ${
-                settings.is_enabled
-                  ? 'bg-rose-600/90 hover:bg-rose-500 text-white shadow-rose-900/30'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/30'
-              }`}
-            >
-              {settings.is_enabled ? '⏸ Pause Bot' : '▶ Start Bot'}
-            </button>
-          </div>
-        </div>
-
-        {/* Quick Stats Bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-white/5">
-          <div className="bg-zinc-900/60 rounded-xl p-3.5 border border-zinc-800/80">
-            <div className="text-zinc-500 text-xs font-semibold uppercase tracking-wider">Total Managed</div>
-            <div className="text-xl font-bold text-white mt-1">{comments.length}</div>
-          </div>
-          <div className="bg-zinc-900/60 rounded-xl p-3.5 border border-zinc-800/80">
-            <div className="text-emerald-400/80 text-xs font-semibold uppercase tracking-wider">Auto-Replied</div>
-            <div className="text-xl font-bold text-emerald-400 mt-1">{totalReplied}</div>
-          </div>
-          <div className="bg-zinc-900/60 rounded-xl p-3.5 border border-zinc-800/80">
-            <div className="text-amber-400/80 text-xs font-semibold uppercase tracking-wider">Pending Review</div>
-            <div className="text-xl font-bold text-amber-400 mt-1">{totalPending}</div>
-          </div>
-          <div className="bg-zinc-900/60 rounded-xl p-3.5 border border-zinc-800/80">
-            <div className="text-violet-400/80 text-xs font-semibold uppercase tracking-wider">Active Rules</div>
-            <div className="text-xl font-bold text-violet-400 mt-1">{rules.filter(r => r.is_active).length}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Tabs Navigation */}
-      <div className="flex border-b border-zinc-800 space-x-1">
-        <button
-          onClick={() => setActiveTab('feed')}
-          className={`px-5 py-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
-            activeTab === 'feed'
-              ? 'border-violet-500 text-violet-400 bg-violet-500/5'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          💬 Comment Feed & Live Replies
-        </button>
-        <button
-          onClick={() => setActiveTab('settings')}
-          className={`px-5 py-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
-            activeTab === 'settings'
-              ? 'border-violet-500 text-violet-400 bg-violet-500/5'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          ⚙️ Bot & AI Tone Settings
-        </button>
-        <button
-          onClick={() => setActiveTab('rules')}
-          className={`px-5 py-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
-            activeTab === 'rules'
-              ? 'border-violet-500 text-violet-400 bg-violet-500/5'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          🎯 Keyword Trigger Rules
-        </button>
-        <button
-          onClick={() => setActiveTab('history')}
-          className={`px-5 py-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
-            activeTab === 'history'
-              ? 'border-violet-500 text-violet-400 bg-violet-500/5'
-              : 'border-transparent text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          📜 Activity History Log
-        </button>
-      </div>
-
-      {/* TAB 1: COMMENT FEED */}
-      {activeTab === 'feed' && (
-        <div className="space-y-4">
-          {/* Feed Filter Sub-bar */}
-          <div className="flex items-center justify-between bg-zinc-900/80 p-3 rounded-xl border border-zinc-800">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mr-2">Filter:</span>
+            <div className="flex flex-wrap items-center gap-3">
               <button
-                onClick={() => setStatusFilter('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  statusFilter === 'all' ? 'bg-violet-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'
-                }`}
+                type="button"
+                onClick={handleSyncFetch}
+                disabled={fetchingApi}
+                className="btn-secondary text-sm"
               >
-                All Comments ({comments.length})
+                <ArrowsClockwise size={16} weight="bold" className={fetchingApi ? 'animate-spin' : ''} aria-hidden="true" />
+                {fetchingApi ? 'Syncing YouTube...' : 'Sync & Fetch Comments'}
               </button>
+
               <button
-                onClick={() => setStatusFilter('pending')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  statusFilter === 'pending' ? 'bg-amber-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'
-                }`}
+                type="button"
+                onClick={() => handleToggleBot(!settings.is_enabled)}
+                className={settings.is_enabled ? 'btn-danger text-sm' : 'btn-primary text-sm'}
               >
-                Pending ({totalPending})
-              </button>
-              <button
-                onClick={() => setStatusFilter('replied')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  statusFilter === 'replied' ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:text-white'
-                }`}
-              >
-                Auto-Replied ({totalReplied})
+                {settings.is_enabled ? (
+                  <>
+                    <Pause size={16} weight="fill" aria-hidden="true" />
+                    Pause Bot
+                  </>
+                ) : (
+                  <>
+                    <Play size={16} weight="fill" aria-hidden="true" />
+                    Start Bot
+                  </>
+                )}
               </button>
             </div>
-            
-            <div className="text-xs text-zinc-500">
-              AI Tone: <span className="text-violet-400 font-semibold">{settings.ai_tone}</span>
-            </div>
           </div>
 
-          {/* Comments List */}
-          {filteredComments.length === 0 ? (
-            <div className="text-center py-16 bg-zinc-900/40 rounded-2xl border border-zinc-800/60">
-              <span className="text-4xl">💬</span>
-              <h3 className="text-lg font-semibold text-zinc-300 mt-3">No comments found in this view</h3>
-              <p className="text-zinc-500 text-sm mt-1">Click "Sync & Fetch Comments" above to pull recent YouTube comments.</p>
+          {/* Quick Stats Bar */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-white/10">
+            <div className="bg-slate-900/70 rounded-xl p-3.5 border border-white/10">
+              <div className="text-slate-400 text-xs font-mono font-semibold uppercase tracking-wider">Total Managed</div>
+              <div className="text-xl font-bold text-slate-50 mt-1 font-mono tabular-nums">{comments.length}</div>
             </div>
-          ) : (
-            <div className="space-y-4">
-              {filteredComments.map(c => {
-                const draft = replyDrafts[c.comment_id] ?? c.reply_text ?? '';
-                const isGenerating = generatingAi[c.comment_id];
-                const isPosting = postingReply[c.comment_id];
+            <div className="bg-slate-900/70 rounded-xl p-3.5 border border-white/10">
+              <div className="text-emerald-300 text-xs font-mono font-semibold uppercase tracking-wider">Auto-Replied</div>
+              <div className="text-xl font-bold text-emerald-300 mt-1 font-mono tabular-nums">{totalReplied}</div>
+            </div>
+            <div className="bg-slate-900/70 rounded-xl p-3.5 border border-white/10">
+              <div className="text-amber-300 text-xs font-mono font-semibold uppercase tracking-wider">Pending Review</div>
+              <div className="text-xl font-bold text-amber-300 mt-1 font-mono tabular-nums">{totalPending}</div>
+            </div>
+            <div className="bg-slate-900/70 rounded-xl p-3.5 border border-white/10">
+              <div className="text-sky-300 text-xs font-mono font-semibold uppercase tracking-wider">Active Rules</div>
+              <div className="text-xl font-bold text-sky-300 mt-1 font-mono tabular-nums">
+                {rules.filter((r) => r.is_active).length}
+              </div>
+            </div>
+          </div>
+        </div>
 
-                return (
-                  <div key={c.comment_id} className="bg-zinc-900/90 rounded-2xl p-5 border border-zinc-800 hover:border-zinc-700/80 transition-all space-y-4 shadow-lg">
-                    {/* Header: User Info & Status */}
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={c.author_profile_image || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'}
-                          alt={c.author_name}
-                          className="w-10 h-10 rounded-full object-cover border border-zinc-700"
-                        />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="text-white font-bold text-sm">{c.author_name}</h4>
-                            <span className="text-xs text-zinc-500">on video:</span>
-                            <span className="text-xs text-violet-400 font-medium truncate max-w-xs">{c.video_title}</span>
+        {/* Semantic Tabs Navigation */}
+        <div role="tablist" aria-label="Auto reply sections" className="flex flex-wrap border-b border-white/10 gap-1">
+          {[
+            { id: 'feed', label: 'Comment Feed & Live Replies', icon: <ChatCircle size={16} weight="regular" aria-hidden="true" /> },
+            { id: 'settings', label: 'Bot & AI Tone Settings', icon: <Gear size={16} weight="regular" aria-hidden="true" /> },
+            { id: 'rules', label: 'Keyword Trigger Rules', icon: <Target size={16} weight="regular" aria-hidden="true" /> },
+            { id: 'history', label: 'Activity History Log', icon: <Scroll size={16} weight="regular" aria-hidden="true" /> },
+          ].map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={`px-4 min-h-[44px] py-2.5 text-sm font-semibold flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+                  selected
+                    ? 'border-emerald-400 text-emerald-300 bg-emerald-500/10'
+                    : 'border-transparent text-slate-300 hover:text-white'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* TAB 1: COMMENT FEED */}
+        {activeTab === 'feed' && (
+          <div role="tabpanel" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 glass-panel p-3.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-mono font-semibold text-slate-400 uppercase tracking-wider mr-1">
+                  Filter:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                  aria-pressed={statusFilter === 'all'}
+                  className={`px-3 min-h-[38px] py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    statusFilter === 'all' ? 'bg-emerald-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-200 hover:text-white'
+                  }`}
+                >
+                  All Comments ({comments.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('pending')}
+                  aria-pressed={statusFilter === 'pending'}
+                  className={`px-3 min-h-[38px] py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    statusFilter === 'pending' ? 'bg-amber-400 text-slate-950 font-bold' : 'bg-slate-800 text-slate-200 hover:text-white'
+                  }`}
+                >
+                  Pending ({totalPending})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('replied')}
+                  aria-pressed={statusFilter === 'replied'}
+                  className={`px-3 min-h-[38px] py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    statusFilter === 'replied' ? 'bg-sky-400 text-slate-950 font-bold' : 'bg-slate-800 text-slate-200 hover:text-white'
+                  }`}
+                >
+                  Auto-Replied ({totalReplied})
+                </button>
+              </div>
+
+              <div className="text-xs text-slate-300">
+                AI Tone: <span className="text-emerald-300 font-semibold">{settings.ai_tone}</span>
+              </div>
+            </div>
+
+            {filteredComments.length === 0 ? (
+              <div className="text-center py-16 glass-panel border-dashed border-white/15">
+                <ChatCircle size={40} weight="thin" className="text-slate-400 mx-auto" aria-hidden="true" />
+                <h3 className="text-lg font-semibold text-slate-100 mt-3">No comments found in this view</h3>
+                <p className="text-slate-400 text-sm mt-1">
+                  Click &quot;Sync &amp; Fetch Comments&quot; above to pull recent YouTube comments.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredComments.map((c) => {
+                  const draft = replyDrafts[c.comment_id] ?? c.reply_text ?? '';
+                  const isGenerating = generatingAi[c.comment_id];
+                  const isPosting = postingReply[c.comment_id];
+                  const textareaId = `reply-draft-${c.comment_id}`;
+
+                  return (
+                    <div key={c.comment_id} className="glass-panel p-5 space-y-4">
+                      <div className="flex items-start justify-between gap-4 flex-wrap">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={
+                              c.author_profile_image ||
+                              'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'
+                            }
+                            alt={c.author_name}
+                            className="w-10 h-10 rounded-full object-cover border border-white/15 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h4 className="text-slate-50 font-bold text-sm">{c.author_name}</h4>
+                              <span className="text-xs text-slate-400">on video:</span>
+                              <span className="text-xs text-sky-300 font-medium truncate max-w-xs">{c.video_title}</span>
+                            </div>
+                            <span className="text-xs text-slate-400 font-mono">
+                              {new Date(c.created_at).toLocaleString()}
+                            </span>
                           </div>
-                          <span className="text-[11px] text-zinc-500">{new Date(c.created_at).toLocaleString()}</span>
+                        </div>
+
+                        <span
+                          className={`badge uppercase tracking-wider ${
+                            c.reply_status === 'replied'
+                              ? 'badge-green'
+                              : c.reply_status === 'failed'
+                              ? 'badge-red'
+                              : 'badge-amber'
+                          }`}
+                        >
+                          {c.reply_status === 'replied' ? (
+                            <>
+                              <CheckCircle size={13} weight="fill" aria-hidden="true" />
+                              Replied
+                            </>
+                          ) : c.reply_status === 'failed' ? (
+                            <>
+                              <Warning size={13} weight="fill" aria-hidden="true" />
+                              Failed
+                            </>
+                          ) : (
+                            <>
+                              <Clock size={13} weight="fill" aria-hidden="true" />
+                              Pending
+                            </>
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="bg-slate-900/75 p-3.5 rounded-xl border border-white/10 text-slate-100 text-sm">
+                        &quot;{c.comment_text}&quot;
+                      </div>
+
+                      <div className="pl-4 border-l-2 border-emerald-400/50 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
+                          <label htmlFor={textareaId} className="text-slate-300 font-semibold inline-flex items-center gap-1.5">
+                            <Robot size={15} weight="regular" className="text-emerald-400" aria-hidden="true" />
+                            AI / Template Response Draft
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleGenerateAiReply(c)}
+                            disabled={isGenerating}
+                            className="btn-ghost text-emerald-300 hover:text-emerald-200 text-xs py-1 px-2.5"
+                          >
+                            <Sparkle size={14} weight="regular" aria-hidden="true" />
+                            {isGenerating ? 'Generating...' : 'Re-generate AI Reply'}
+                          </button>
+                        </div>
+
+                        <textarea
+                          id={textareaId}
+                          value={draft}
+                          onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [c.comment_id]: e.target.value }))}
+                          rows={2}
+                          className="form-textarea"
+                          placeholder="Write or edit auto-reply text..."
+                        />
+
+                        <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
+                          <span className="text-xs text-slate-400">
+                            {c.reply_status === 'replied' && c.replied_at
+                              ? `Replied at ${new Date(c.replied_at).toLocaleTimeString()}`
+                              : 'Click "Send Reply to YouTube" to publish'}
+                          </span>
+
+                          <button
+                            type="button"
+                            onClick={() => handlePostReply(c)}
+                            disabled={isPosting}
+                            className="btn-primary text-xs py-2 px-4"
+                          >
+                            <PaperPlaneTilt size={15} weight="bold" aria-hidden="true" />
+                            {isPosting ? 'Posting...' : c.reply_status === 'replied' ? 'Update & Re-Post' : 'Send Reply to YouTube'}
+                          </button>
                         </div>
                       </div>
-
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
-                        c.reply_status === 'replied'
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                          : c.reply_status === 'failed'
-                          ? 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
-                          : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
-                      }`}>
-                        {c.reply_status === 'replied' ? '✓ Replied' : c.reply_status === 'failed' ? '⚠️ Failed' : '⏳ Pending'}
-                      </span>
                     </div>
-
-                    {/* Comment Body */}
-                    <div className="bg-zinc-950/60 p-3.5 rounded-xl border border-zinc-800 text-zinc-200 text-sm font-medium">
-                      "{c.comment_text}"
-                    </div>
-
-                    {/* Reply Section */}
-                    <div className="pl-4 border-l-2 border-violet-500/40 space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-zinc-400 font-semibold flex items-center gap-1.5">
-                          <span>🤖</span> AI / Template Response Draft:
-                        </span>
-                        <button
-                          onClick={() => handleGenerateAiReply(c)}
-                          disabled={isGenerating}
-                          className="text-violet-400 hover:text-violet-300 font-semibold flex items-center gap-1 text-xs"
-                        >
-                          {isGenerating ? 'Generating...' : '✨ Re-generate AI Reply'}
-                        </button>
-                      </div>
-
-                      <textarea
-                        value={draft}
-                        onChange={(e) => setReplyDrafts(prev => ({ ...prev, [c.comment_id]: e.target.value }))}
-                        rows={2}
-                        className="w-full bg-zinc-950 text-zinc-100 text-sm p-3 rounded-xl border border-zinc-800 focus:outline-none focus:border-violet-500 transition-all"
-                        placeholder="Write or edit auto-reply text..."
-                      />
-
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-[11px] text-zinc-500">
-                          {c.reply_status === 'replied' && c.replied_at
-                            ? `Replied at ${new Date(c.replied_at).toLocaleTimeString()}`
-                            : 'Click "Post Reply" to send live to YouTube'}
-                        </span>
-
-                        <button
-                          onClick={() => handlePostReply(c)}
-                          disabled={isPosting}
-                          className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-violet-900/30 transition-all disabled:opacity-50"
-                        >
-                          {isPosting ? 'Posting...' : c.reply_status === 'replied' ? 'Update & Re-Post' : '🚀 Send Reply to YouTube'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: BOT & AI SETTINGS */}
-      {activeTab === 'settings' && (
-        <div className="bg-zinc-900/80 rounded-2xl p-6 border border-zinc-800 space-y-6 max-w-3xl">
-          <h3 className="text-lg font-bold text-white flex items-center gap-2">
-            ⚙️ Comment Auto-Reply Configuration
-          </h3>
-
-          <div className="space-y-5">
-            {/* AI Tone Selector */}
-            <div>
-              <label className="block text-sm font-semibold text-zinc-300 mb-2">AI Response Tone</label>
-              <select
-                value={settings.ai_tone}
-                onChange={(e) => setSettings(prev => ({ ...prev, ai_tone: e.target.value }))}
-                className="w-full bg-zinc-950 text-white text-sm p-3 rounded-xl border border-zinc-800 focus:outline-none focus:border-violet-500"
-              >
-                <option value="Enthusiastic & Friendly">🌟 Enthusiastic & Friendly (High Engagement)</option>
-                <option value="Witty & Sarcastic">🔥 Witty & Sarcastic (Gen-Z Viral Style)</option>
-                <option value="Viral Hype & Emojis">🚀 Viral Hype & Emojis (Shorts Scroll-Stopper)</option>
-                <option value="Professional & Helpful">💼 Professional & Helpful</option>
-              </select>
-            </div>
-
-            {/* Check Interval Slider */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-sm font-semibold text-zinc-300">Background Polling Interval</label>
-                <span className="text-violet-400 font-bold text-sm">Every {settings.check_interval_minutes} Minutes</span>
-              </div>
-              <input
-                type="range"
-                min="1"
-                max="30"
-                value={settings.check_interval_minutes}
-                onChange={(e) => setSettings(prev => ({ ...prev, check_interval_minutes: parseInt(e.target.value) }))}
-                className="w-full accent-violet-500"
-              />
-            </div>
-
-            {/* Include CTA Toggle */}
-            <div className="flex items-center justify-between p-4 bg-zinc-950/60 rounded-xl border border-zinc-800">
-              <div>
-                <h4 className="text-sm font-bold text-white">Attach Call-To-Action (CTA)</h4>
-                <p className="text-xs text-zinc-400 mt-0.5">Appends a channel subscribe CTA to AI-generated replies.</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={settings.include_cta === 1}
-                onChange={(e) => setSettings(prev => ({ ...prev, include_cta: e.target.checked ? 1 : 0 }))}
-                className="w-5 h-5 accent-violet-500 rounded cursor-pointer"
-              />
-            </div>
-
-            {/* CTA Text Input */}
-            {settings.include_cta === 1 && (
-              <div>
-                <label className="block text-sm font-semibold text-zinc-300 mb-2">Custom Call-To-Action Text</label>
-                <input
-                  type="text"
-                  value={settings.cta_text}
-                  onChange={(e) => setSettings(prev => ({ ...prev, cta_text: e.target.value }))}
-                  className="w-full bg-zinc-950 text-white text-sm p-3 rounded-xl border border-zinc-800 focus:outline-none focus:border-violet-500"
-                  placeholder="e.g. Thanks for watching! Subscribe for daily viral Shorts! 🔔"
-                />
+                  );
+                })}
               </div>
             )}
-
-            <button
-              onClick={handleSaveSettings}
-              className="px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm shadow-lg shadow-violet-900/30 transition-all"
-            >
-              Save Configuration
-            </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* TAB 3: KEYWORD TRIGGER RULES */}
-      {activeTab === 'rules' && (
-        <div className="space-y-6">
-          {/* Create New Rule Form */}
-          <div className="bg-zinc-900/80 rounded-2xl p-6 border border-zinc-800 space-y-4">
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              🎯 Add Keyword Trigger Rule
+        {/* TAB 2: BOT & AI SETTINGS */}
+        {activeTab === 'settings' && (
+          <div role="tabpanel" className="glass-panel p-6 space-y-6 max-w-3xl">
+            <h3 className="text-lg font-bold text-slate-50 flex items-center gap-2">
+              <Gear size={20} weight="regular" className="text-emerald-400" aria-hidden="true" />
+              Comment Auto-Reply Configuration
             </h3>
-            <p className="text-xs text-zinc-400">
-              When a YouTube comment contains your keyword, the bot can auto-respond with a custom template or AI reply.
-            </p>
 
-            <form onSubmit={handleCreateRule} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-5">
               <div>
-                <label className="block text-xs font-semibold text-zinc-400 mb-1">Rule Name</label>
-                <input
-                  type="text"
-                  value={newRuleName}
-                  onChange={(e) => setNewRuleName(e.target.value)}
-                  placeholder="e.g. Part 2 Request"
-                  className="w-full bg-zinc-950 text-white text-sm p-3 rounded-xl border border-zinc-800 focus:outline-none focus:border-violet-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-400 mb-1">Trigger Keyword / Phrase</label>
-                <input
-                  type="text"
-                  value={newRuleKeyword}
-                  onChange={(e) => setNewRuleKeyword(e.target.value)}
-                  placeholder="e.g. part 2"
-                  className="w-full bg-zinc-950 text-white text-sm p-3 rounded-xl border border-zinc-800 focus:outline-none focus:border-violet-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-400 mb-1">Response Mode</label>
+                <label htmlFor="ai-tone-select" className="block text-sm font-semibold text-slate-200 mb-2">
+                  AI Response Tone
+                </label>
                 <select
-                  value={newRuleMode}
-                  onChange={(e) => setNewRuleMode(e.target.value)}
-                  className="w-full bg-zinc-950 text-white text-sm p-3 rounded-xl border border-zinc-800 focus:outline-none focus:border-violet-500"
+                  id="ai-tone-select"
+                  value={settings.ai_tone}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, ai_tone: e.target.value }))}
+                  className="form-select"
                 >
-                  <option value="template">Custom Fixed Template</option>
-                  <option value="ai">Gemini AI Dynamic Reply</option>
+                  <option value="Enthusiastic & Friendly">Enthusiastic &amp; Friendly (High Engagement)</option>
+                  <option value="Witty & Sarcastic">Witty &amp; Sarcastic (Gen-Z Viral Style)</option>
+                  <option value="Viral Hype & Emojis">Viral Hype &amp; Emojis (Shorts Scroll-Stopper)</option>
+                  <option value="Professional & Helpful">Professional &amp; Helpful</option>
                 </select>
               </div>
 
-              {newRuleMode === 'template' && (
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-zinc-400 mb-1">Template Reply Text</label>
-                  <textarea
-                    value={newRuleTemplate}
-                    onChange={(e) => setNewRuleTemplate(e.target.value)}
-                    placeholder="e.g. Part 2 is coming out tomorrow! Subscribe and hit the bell icon! 🚀"
-                    rows={2}
-                    className="w-full bg-zinc-950 text-white text-sm p-3 rounded-xl border border-zinc-800 focus:outline-none focus:border-violet-500"
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label htmlFor="polling-interval" className="text-sm font-semibold text-slate-200">
+                    Background Polling Interval
+                  </label>
+                  <span className="text-emerald-300 font-mono font-bold text-sm">
+                    Every {settings.check_interval_minutes} Minutes
+                  </span>
+                </div>
+                <input
+                  id="polling-interval"
+                  type="range"
+                  min="1"
+                  max="30"
+                  value={settings.check_interval_minutes}
+                  onChange={(e) =>
+                    setSettings((prev) => ({ ...prev, check_interval_minutes: parseInt(e.target.value, 10) }))
+                  }
+                  className="w-full accent-emerald-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center justify-between p-4 bg-slate-900/70 rounded-xl border border-white/10">
+                <div>
+                  <label htmlFor="include-cta-toggle" className="text-sm font-bold text-slate-100 cursor-pointer">
+                    Attach Call-To-Action (CTA)
+                  </label>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Appends a channel subscribe CTA to AI-generated replies.
+                  </p>
+                </div>
+                <input
+                  id="include-cta-toggle"
+                  type="checkbox"
+                  checked={settings.include_cta === 1}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, include_cta: e.target.checked ? 1 : 0 }))}
+                  className="w-5 h-5 accent-emerald-500 rounded cursor-pointer"
+                />
+              </div>
+
+              {settings.include_cta === 1 && (
+                <div>
+                  <label htmlFor="cta-text-input" className="block text-sm font-semibold text-slate-200 mb-2">
+                    Custom Call-To-Action Text
+                  </label>
+                  <input
+                    id="cta-text-input"
+                    type="text"
+                    value={settings.cta_text}
+                    onChange={(e) => setSettings((prev) => ({ ...prev, cta_text: e.target.value }))}
+                    className="form-input"
+                    placeholder="e.g. Thanks for watching! Subscribe for daily viral Shorts!"
                   />
                 </div>
               )}
 
-              <div className="md:col-span-2 pt-2">
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-bold text-sm shadow-lg shadow-violet-900/30 transition-all"
-                >
-                  + Add Keyword Rule
-                </button>
-              </div>
-            </form>
+              <button
+                type="button"
+                onClick={handleSaveSettings}
+                disabled={savingSettings}
+                className="btn-primary"
+              >
+                {savingSettings ? 'Saving Configuration...' : 'Save Configuration'}
+              </button>
+            </div>
           </div>
+        )}
 
-          {/* Existing Rules List */}
-          <div className="space-y-3">
-            <h4 className="text-sm font-bold text-zinc-400 uppercase tracking-wider">Active Rules ({rules.length})</h4>
+        {/* TAB 3: KEYWORD TRIGGER RULES */}
+        {activeTab === 'rules' && (
+          <div role="tabpanel" className="space-y-6">
+            <div className="glass-panel p-6 space-y-4">
+              <h3 className="text-lg font-bold text-slate-50 flex items-center gap-2">
+                <Target size={20} weight="regular" className="text-emerald-400" aria-hidden="true" />
+                Add Keyword Trigger Rule
+              </h3>
+              <p className="text-xs text-slate-300">
+                When a YouTube comment contains your keyword, the bot responds with a custom template or AI reply.
+              </p>
 
-            {rules.length === 0 ? (
-              <div className="text-center py-8 bg-zinc-900/40 rounded-xl border border-zinc-800 text-zinc-500 text-sm">
-                No keyword rules configured yet.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {rules.map(r => (
-                  <div key={r.id} className="bg-zinc-900 p-5 rounded-2xl border border-zinc-800 flex flex-col justify-between gap-4">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <h5 className="font-bold text-white text-base">{r.name}</h5>
-                        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-violet-500/10 text-violet-400 border border-violet-500/30 uppercase">
-                          {r.reply_mode}
-                        </span>
-                      </div>
-                      <div className="mt-2 text-xs text-zinc-400">
-                        Trigger Keyword: <span className="text-emerald-400 font-mono font-bold">"{r.keyword}"</span>
-                      </div>
-                      {r.template_text && (
-                        <p className="mt-2 text-xs bg-zinc-950 p-2.5 rounded-lg text-zinc-300 border border-zinc-800">
-                          "{r.template_text}"
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-end">
-                      <button
-                        onClick={() => handleDeleteRule(r.id)}
-                        className="text-xs text-rose-400 hover:text-rose-300 font-semibold px-2 py-1 rounded bg-rose-500/10 border border-rose-500/20"
-                      >
-                        Delete Rule
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: ACTIVITY LOG */}
-      {activeTab === 'history' && (
-        <div className="bg-zinc-900/80 rounded-2xl p-6 border border-zinc-800 space-y-4">
-          <h3 className="text-lg font-bold text-white flex items-center gap-2">
-            📜 Auto-Reply Execution History
-          </h3>
-
-          <div className="divide-y divide-zinc-800/80">
-            {comments.filter(c => c.reply_status === 'replied').length === 0 ? (
-              <div className="py-12 text-center text-zinc-500 text-sm">
-                No replies posted yet. When the bot automatically responds to comments, execution logs will appear here.
-              </div>
-            ) : (
-              comments.filter(c => c.reply_status === 'replied').map(c => (
-                <div key={c.comment_id} className="py-3.5 flex items-start justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <span className="font-bold text-white">{c.author_name}</span>
-                      <span className="text-xs text-zinc-500">on "{c.video_title}"</span>
-                    </div>
-                    <p className="text-xs text-zinc-400 mt-1">Comment: "{c.comment_text}"</p>
-                    <p className="text-xs text-emerald-400 mt-1 font-medium">Reply: "{c.reply_text}"</p>
-                  </div>
-                  <span className="text-[11px] text-zinc-500 shrink-0">
-                    {c.replied_at ? new Date(c.replied_at).toLocaleTimeString() : ''}
-                  </span>
+              <form onSubmit={handleCreateRule} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="rule-name" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Rule Name
+                  </label>
+                  <input
+                    id="rule-name"
+                    type="text"
+                    value={newRuleName}
+                    onChange={(e) => setNewRuleName(e.target.value)}
+                    placeholder="e.g. Part 2 Request"
+                    className="form-input"
+                  />
                 </div>
-              ))
-            )}
+
+                <div>
+                  <label htmlFor="rule-keyword" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Trigger Keyword / Phrase
+                  </label>
+                  <input
+                    id="rule-keyword"
+                    type="text"
+                    value={newRuleKeyword}
+                    onChange={(e) => setNewRuleKeyword(e.target.value)}
+                    placeholder="e.g. part 2"
+                    className="form-input"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="rule-mode" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Response Mode
+                  </label>
+                  <select
+                    id="rule-mode"
+                    value={newRuleMode}
+                    onChange={(e) => setNewRuleMode(e.target.value)}
+                    className="form-select"
+                  >
+                    <option value="template">Custom Fixed Template</option>
+                    <option value="ai">Gemini AI Dynamic Reply</option>
+                  </select>
+                </div>
+
+                {newRuleMode === 'template' && (
+                  <div className="md:col-span-2">
+                    <label htmlFor="rule-template" className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      Template Reply Text
+                    </label>
+                    <textarea
+                      id="rule-template"
+                      value={newRuleTemplate}
+                      onChange={(e) => setNewRuleTemplate(e.target.value)}
+                      placeholder="e.g. Part 2 is coming out tomorrow! Subscribe for notifications."
+                      rows={2}
+                      className="form-textarea"
+                    />
+                  </div>
+                )}
+
+                <div className="md:col-span-2 pt-1">
+                  <button type="submit" className="btn-primary">
+                    <Plus size={16} weight="bold" aria-hidden="true" />
+                    Add Keyword Rule
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div className="space-y-3">
+              <h4 className="text-xs font-mono font-bold text-slate-300 uppercase tracking-wider">
+                Active Rules ({rules.length})
+              </h4>
+
+              {rules.length === 0 ? (
+                <div className="text-center py-8 glass-panel text-slate-400 text-sm">
+                  No keyword rules configured yet.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {rules.map((r) => (
+                    <div key={r.id} className="glass-panel p-5 flex flex-col justify-between gap-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h5 className="font-bold text-slate-50 text-base">{r.name}</h5>
+                          <span className="badge badge-cyan font-mono uppercase">{r.reply_mode}</span>
+                        </div>
+                        <div className="mt-2 text-xs text-slate-300">
+                          Trigger Keyword:{' '}
+                          <span className="text-emerald-300 font-mono font-bold">&quot;{r.keyword}&quot;</span>
+                        </div>
+                        {r.template_text && (
+                          <p className="mt-2 text-xs bg-slate-900/75 p-2.5 rounded-lg text-slate-200 border border-white/10">
+                            &quot;{r.template_text}&quot;
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRule(r.id)}
+                          className="btn-ghost text-xs text-red-300 hover:text-red-200 hover:bg-red-500/15 inline-flex items-center gap-1.5"
+                        >
+                          <Trash size={14} weight="regular" aria-hidden="true" />
+                          Delete Rule
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+
+        {/* TAB 4: ACTIVITY LOG */}
+        {activeTab === 'history' && (
+          <div role="tabpanel" className="glass-panel p-6 space-y-4">
+            <h3 className="text-lg font-bold text-slate-50 flex items-center gap-2">
+              <Scroll size={20} weight="regular" className="text-sky-400" aria-hidden="true" />
+              Auto-Reply Execution History
+            </h3>
+
+            <div className="divide-y divide-white/10">
+              {comments.filter((c) => c.reply_status === 'replied').length === 0 ? (
+                <div className="py-12 text-center text-slate-400 text-sm">
+                  No replies posted yet. Execution logs appear here once the bot responds to comments.
+                </div>
+              ) : (
+                comments
+                  .filter((c) => c.reply_status === 'replied')
+                  .map((c) => (
+                    <div key={c.comment_id} className="py-3.5 flex items-start justify-between gap-4">
+                      <div>
+                        <div className="flex items-center gap-2 text-sm">
+                          <span className="font-bold text-slate-50">{c.author_name}</span>
+                          <span className="text-xs text-slate-400">on &quot;{c.video_title}&quot;</span>
+                        </div>
+                        <p className="text-xs text-slate-300 mt-1">Comment: &quot;{c.comment_text}&quot;</p>
+                        <p className="text-xs text-emerald-300 mt-1 font-medium">Reply: &quot;{c.reply_text}&quot;</p>
+                      </div>
+                      <span className="text-xs text-slate-400 font-mono shrink-0">
+                        {c.replied_at ? new Date(c.replied_at).toLocaleTimeString() : ''}
+                      </span>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </PageShell>
   );
 }

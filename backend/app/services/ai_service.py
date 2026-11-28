@@ -28,15 +28,12 @@ class ScriptSegment(BaseModel):
 
 class ScriptPackage(BaseModel):
     analysis_reasoning: str = Field(description="Brief reasoning of why this script layout was chosen based on the competitive data.")
-    title: str = Field(description="An attention-grabbing, highly-clickable Short title (under 50 chars) incorporating high-ranking keywords.")
+    title: str = Field(description="An attention-grabbing, highly-clickable Short title (under 50 chars) incorporating high-ranking keywords and ending with #shorts #viral.")
     description: str = Field(description="Short description optimized for YouTube SEO containing keywords and relevant hashtags.")
     tags: List[str] = Field(description="List of 5-10 high-search-volume tags.")
-    segments: List[ScriptSegment] = Field(description="The sequential segments of the Short. The total spoken word count of all segments combined (narration fields) must be between 50 and 70 words to guarantee a 20-30 second video.")
-
-class CustomVideoDetails(BaseModel):
-    idea_description: str = Field(description="A detailed explanation of the core concept and theme of this custom video idea.")
-    visual_prompt: str = Field(description="A detailed frame-by-frame visual motion prompt describing elements, coordinates, particle animations, or video visual flow that will be passed directly to the video generator.")
-    narration: str = Field(description="The complete spoken narration script. Spoken word count must be strictly between 50 and 70 words.")
+    category_id: str = Field(default="24", description="Numeric YouTube Category ID: '23' (Comedy), '24' (Entertainment), '27' (Education), '28' (Science & Tech), or '25' (News & Politics).")
+    pinned_comment: str = Field(default="", description="A captivating discussion-starter, dilemma question, or debate starter designed to be pinned in comments to force viewers to engage and comment.")
+    segments: List[ScriptSegment] = Field(description="The sequential segments of the Short (5 to 7 rapid segments, 2.5-3.5s each). Spoken word count across all segments combined (narration fields) must strictly be between 50 and 70 words to guarantee a 20-30 second video.")
 
 class ShortIdea(BaseModel):
     title: str = Field(description="A highly clickable, viral title for the suggested Short (under 50 chars)")
@@ -45,23 +42,10 @@ class ShortIdea(BaseModel):
     rationale: str = Field(description="Why this idea is suggested based on data performance or competitor patterns")
     prompt_query: str = Field(description="A simple topic keyword representation suitable for the video studio prompt, e.g., 'python else statement trick'")
 
+
 class IdeaList(BaseModel):
     suggestions: List[ShortIdea] = Field(description="List of suggested viral video concepts")
 
-class AnalyticsShortsSuggestion(BaseModel):
-    title: str = Field(description="Attention-grabbing title for the new Short.")
-    concept: str = Field(description="The underlying concept or storyline.")
-    hook: str = Field(description="The opening 2-second scroll-stopping hook.")
-    pexels_query: str = Field(description="2-3 word search query for stock backgrounds.")
-    rationale: str = Field(description="Why this specific idea was generated based on the top-viewed shorts analysis.")
-    predicted_virality_score: int = Field(description="A score from 1-100 representing how viral this is likely to go.")
-
-class ShortsAnalysisReport(BaseModel):
-    top_performing_topics: List[str] = Field(description="The top 2-3 topics/themes that performed best on the channel.")
-    success_factors: List[str] = Field(description="Key patterns (e.g. style, timing, pacing, hooks) found in high-view count videos.")
-    optimum_duration_range: str = Field(description="Estimated best duration range based on views (e.g., '20-25 seconds').")
-    growth_tips: List[str] = Field(description="Actionable tips to increase subscriber retention and CTR.")
-    suggestions: List[AnalyticsShortsSuggestion] = Field(description="Exactly 5 highly optimized viral short suggestions based on the analysis.")
 
 class AIService:
     def __init__(self):
@@ -75,78 +59,6 @@ class AIService:
         if key:
             return genai.Client(api_key=key)
         return self.client
-
-    def analyze_previous_shorts(
-        self,
-        previous_shorts: List[dict],
-        api_key_override: Optional[str] = None
-    ) -> ShortsAnalysisReport:
-        """
-        Analyzes the user's historical YouTube Shorts to find success factors, optimum duration,
-        and outputs a report alongside 5 viral recommended concepts.
-        """
-        client = self._get_client(api_key_override)
-        if not client:
-            raise ValueError("Gemini API key is not configured. Please add it to settings.")
-
-        # Prepare context summaries
-        prev_context = ""
-        if previous_shorts:
-            # Sort by views desc
-            sorted_shorts = sorted(previous_shorts, key=lambda x: x.get('views', 0), reverse=True)
-            prev_context = "My previous Shorts performance (sorted by view count descending):\n"
-            for idx, s in enumerate(sorted_shorts[:15]):
-                prev_context += f"{idx+1}. Title: '{s.get('title')}' | Views: {s.get('views', 0)} | Likes: {s.get('likes', 0)} | Comments: {s.get('comments', 0)} | Duration: {s.get('duration', 0)}s | Tags: {', '.join(s.get('tags', []))}\n"
-        else:
-            prev_context = "No previous Shorts data available. This is a fresh channel. Focus on current general viral trends in mind-bending facts/science/history.\n"
-
-        prompt = f"""
-You are an elite YouTube Shorts Growth Analyst and Viral Strategist.
-I want you to analyze our channel's previous performance data to extract patterns of virality, and then generate 5 brand new high-performing Shorts recommendations.
-
-Analyze:
-1. What topics/hooks work best based on the views.
-2. The optimal duration range that gets the highest views/engagement.
-3. The common denominators in our most successful titles and tags.
-
-Here is our performance history:
-{prev_context}
-
-Task:
-Produce a detailed analysis report:
-- Identify the top performing topics.
-- Extract key success factors.
-- Recommend optimum duration range.
-- Provide general growth/retention tips.
-- Generate exactly 5 highly viral Short recommendations tailored to these insights. Each suggested short must have:
-  - Title (viral clickability under 50 chars)
-  - Concept
-  - Hook (opening 2-seconds)
-  - Pexels Query (for stock backdrop assets)
-  - Rationale (referencing the data)
-  - Predicted Virality Score (1 to 100, where 100 is extremely likely to go viral based on standard algorithm metrics)
-
-Return the structured response matching the ShortsAnalysisReport schema.
-"""
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=ShortsAnalysisReport,
-                temperature=0.75,
-            ),
-        )
-
-        try:
-            data = json.loads(response.text)
-            return ShortsAnalysisReport(**data)
-        except Exception as e:
-            print(f"Error parsing Shorts Analysis report: {e}")
-            if hasattr(response, "text"):
-                raw = json.loads(response.text)
-                return ShortsAnalysisReport(**raw)
-            raise RuntimeError(f"Failed to generate structured analysis report: {str(e)}")
 
     def generate_script(
         self,
@@ -182,76 +94,140 @@ Return the structured response matching the ShortsAnalysisReport schema.
 
         style_instructions = {
             "dark_mystery": (
-                "FORMAT: Dark History & Eerie Unsolved Mysteries.\n"
+                "FORMAT: Dark History & Eerie Unsolved Mysteries (Category ID: '24').\n"
                 "Focus on chilling, eerie, or unexplained historical events, secret files, or ancient mysteries.\n"
-                "HOOK (0-3s): Must evoke instant chills or intense mystery (e.g. 'In 1962, 3 men vanished from Alcatraz, but what police found 50 years later will chill you...').\n"
-                "ENDING & SUBSCRIBER CTA: Build suspense until segment 3. End with a mind-blowing reveal + CTA: 'Subscribe for Part 2 before this gets erased.'"
+                "HOOK (0-2s): Must evoke instant chills or curiosity gap (e.g. 'What divers found chained beneath this abandoned lighthouse was never meant to be uncovered...').\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Shocking revelation or dilemma ('Hit like if this gave you chills').\n"
+                "INFINITE LOOP ENDING: The closing sentence of the final segment MUST connect seamlessly and grammatically back into the opening hook line to produce infinite rewatch loops.\n"
+                "PINNED COMMENT: A chilling debate or moral question to provoke debates in the comments.\n"
+                "SUBSCRIBER CTA: High-converting CTA ('Subscribe to uncover the forbidden truth daily.')."
             ),
             "psychology_tricks": (
-                "FORMAT: Dark Psychology Hacks & Mind Games.\n"
+                "FORMAT: Dark Psychology Hacks & Mind Games (Category ID: '27').\n"
                 "Focus on subconscious tricks, body language reading, or dark psychological hacks.\n"
-                "HOOK (0-3s): Direct viewer challenge (e.g. 'If someone looks at your lips while talking, do NOT ignore it. Here is what they are secretly thinking...').\n"
-                "ENDING & SUBSCRIBER CTA: Deliver the psychological trick + CTA: 'Subscribe to master human psychology daily.'"
+                "HOOK (0-2s): Direct viewer challenge (e.g. 'If someone looks at your lips while talking, do NOT ignore it. Here is the secret reason why...').\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Mind-bending psychological truth ('Drop a like if you've noticed someone do this to you').\n"
+                "INFINITE LOOP ENDING: The closing sentence must link directly back into the opening hook line for endless replays.\n"
+                "PINNED COMMENT: Ask viewers if they have ever caught someone using this hack.\n"
+                "SUBSCRIBER CTA: 'Subscribe to master human psychology before they use it on you.'"
             ),
             "would_you_rather": (
-                "FORMAT: High-Stakes Impossible Dilemmas & Would You Rather.\n"
+                "FORMAT: High-Stakes Impossible Dilemmas & Would You Rather (Category ID: '24').\n"
                 "Focus on 2 extreme survival choices or psychological dilemmas (Scenario A vs Scenario B).\n"
-                "HOOK (0-3s): High-stakes survival hook (e.g. '99% of people fail this impossible survival test. Door 1 vs Door 2. Which do you pick?').\n"
-                "ENDING & SUBSCRIBER CTA: Force viewers to comment ('Comment your choice below and subscribe to see if you survive tomorrow.')."
+                "HOOK (0-2s): High-stakes survival hook (e.g. '99% of people pick the wrong door and perish. Door 1 vs Door 2. Which do you choose?').\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Intense choice stakes ('Like the video if you'd choose option B to survive').\n"
+                "INFINITE LOOP ENDING: The ending line must bridge right back into the opening dilemma hook.\n"
+                "PINNED COMMENT: 'Drop your choice: Option 1 or Option 2? Only 1% survive!'\n"
+                "SUBSCRIBER CTA: 'Subscribe if you survived today's challenge.'"
             ),
             "sci_fi_what_if": (
-                "FORMAT: Sci-Fi 'What If?' & Mind-Bending Hypotheses.\n"
-                "Focus on apocalyptic or crazy scientific possibilities (e.g. 'What if Earth stopped spinning for 5 seconds?' or 'What if humans slept for 100 years?').\n"
-                "HOOK (0-3s): Instant apocalyptic hook with intense visual urgency.\n"
-                "ENDING & SUBSCRIBER CTA: Mind-blowing scientific conclusion + CTA: 'Subscribe if you would survive this scenario.'"
+                "FORMAT: Sci-Fi 'What If?' & Cosmic Hypotheses (Category ID: '28').\n"
+                "Focus on apocalyptic or crazy scientific possibilities (e.g. 'What if Earth stopped spinning for 5 seconds?' or 'What if the moon turned into gold?').\n"
+                "HOOK (0-2s): Instant apocalyptic hook with intense visual urgency.\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Mind-bending cosmic realization ('Leave a like if your brain just melted').\n"
+                "INFINITE LOOP ENDING: The final sentence must flow directly into the opening question hook.\n"
+                "PINNED COMMENT: Provocative hypothetical question for viewers to theorize in comments.\n"
+                "SUBSCRIBER CTA: 'Subscribe for daily cosmic simulations.'"
             ),
             "reddit_story_twist": (
-                "FORMAT: Reddit-Style Dark Suspense & Story Plot Twists.\n"
+                "FORMAT: Reddit-Style Dark Suspense & Story Plot Twists (Category ID: '24').\n"
                 "Focus on gripping storytelling with an unbelievable plot twist in the last 3 seconds.\n"
-                "HOOK (0-3s): Suspenseful opening line ('My grandfather left me a locked box with one rule: NEVER open it after midnight...').\n"
-                "ENDING & SUBSCRIBER CTA: Shocking final twist + CTA: 'Subscribe for true horror stories.'"
+                "HOOK (0-2s): Suspenseful opening line ('My grandfather left me a locked box with one rule: NEVER open it after midnight...').\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Shocking discovery ('Hit like if you would have opened that door').\n"
+                "INFINITE LOOP ENDING: The twist leads directly back into the opening line.\n"
+                "PINNED COMMENT: Ask viewers what they would do in this exact situation.\n"
+                "SUBSCRIBER CTA: 'Subscribe for true internet plot twists.'"
             ),
             "funny_comedy": (
-                "FORMAT: Viral POV Comedy & Sarcastic Twists.\n"
+                "FORMAT: Viral POV Comedy & Sarcastic Twists (Category ID: '23').\n"
                 "Focus on hilarious everyday situations, sarcastic life advice, or unexpected comedy punchlines.\n"
-                "HOOK (0-3s): Laugh-out-loud relatable POV hook.\n"
-                "ENDING & SUBSCRIBER CTA: Comedic punchline + CTA: 'Subscribe for daily laughs.'"
+                "HOOK (0-2s): Laugh-out-loud relatable POV hook.\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Peak comedic realization ('Like this if you do this every single day').\n"
+                "INFINITE LOOP ENDING: The punchline seamlessly restarts the situation at the opening hook.\n"
+                "PINNED COMMENT: 'Be honest: Have you done this? Yes or No?'\n"
+                "SUBSCRIBER CTA: 'Subscribe for your daily dopamine hit.'"
             ),
             "meme_reaction": (
-                "FORMAT: Current Viral Meme Content & Relatable Meme Reactions.\n"
+                "FORMAT: Current Viral Meme Content & Relatable Meme Reactions (Category ID: '23').\n"
                 "Focus on popular viral meme trends, internet culture humor, funny relatable POV meme situations, and comedic commentary.\n"
-                "HOOK (0-3s): Instant viral meme hook (e.g. 'POV: You try to do a simple task at 2 AM and the universe chooses violence...').\n"
-                "ENDING & SUBSCRIBER CTA: Hilarious meme punchline or relatable reaction + CTA: 'Comment your reaction and subscribe for daily viral memes! 🎭'"
+                "HOOK (0-2s): Instant viral meme hook (e.g. 'POV: You try to do a simple task at 2 AM and the universe chooses violence...').\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Absurd meme climax ('Drop a like if this is painfully accurate').\n"
+                "INFINITE LOOP ENDING: Loops straight back into the opening POV premise.\n"
+                "PINNED COMMENT: 'Tag a friend who does this every single time!'\n"
+                "SUBSCRIBER CTA: 'Subscribe for daily viral memes! 🎭'"
             ),
             "geopolitical_news": (
-                "FORMAT: Breaking Geopolitical News & World Power Shifts (High Engagement Storytelling, NOT dry facts!).\n"
+                "FORMAT: Breaking Geopolitical News & World Power Shifts (Category ID: '25').\n"
                 "Focus on intense global power moves, breaking international conflicts, military alliance shifts, trade wars, sanctions, or secret diplomatic maneuvers.\n"
-                "HOOK (0-3s): High-urgency geopolitical shock hook (e.g. 'What just happened at the global summit in the last 24 hours is changing world power forever...').\n"
-                "ENDING & SUBSCRIBER CTA: High-suspense world prediction + CTA: 'Subscribe for daily breaking geopolitical news updates. 🌍'"
+                "HOOK (0-2s): High-urgency geopolitical shock hook (e.g. 'What just happened at the global summit in the last 24 hours is changing world power forever...').\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Shocking geopolitical prediction ('Drop a like if you think this will trigger a global conflict').\n"
+                "INFINITE LOOP ENDING: Concluding statement connects directly into the opening breaking news hook.\n"
+                "PINNED COMMENT: 'Do you agree with this move? Comment your country and thoughts below!'\n"
+                "SUBSCRIBER CTA: 'Subscribe for daily breaking geopolitical intelligence. 🌍'"
             ),
             "trading_financial": (
-                "FORMAT: Trending Trading News, Market Shocks & Crypto Surges (Not dry facts!).\n"
+                "FORMAT: Trending Trading News, Market Shocks & Crypto Surges (Category ID: '25').\n"
                 "Focus on breaking market trends, Wall Street shocks, crypto price surges/crashes, Federal Reserve rate decisions, tech stock wars, or wealth strategies.\n"
-                "HOOK (0-3s): Intense financial urgency hook (e.g. 'If you hold Crypto or Tech stocks today, this emergency market alert changes everything...').\n"
-                "ENDING & SUBSCRIBER CTA: Urgent market takeaway + CTA: 'Comment your price target and subscribe for daily trading news alerts! 📈'"
+                "HOOK (0-2s): Intense financial urgency hook (e.g. 'If you hold Crypto or Tech stocks today, this emergency market alert changes everything...').\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): High-impact price insight ('Hit like if you're holding through this crash').\n"
+                "INFINITE LOOP ENDING: Final price caution flows directly back into the opening alert hook.\n"
+                "PINNED COMMENT: 'What's your price target this week? Drop your coin/stock below!'\n"
+                "SUBSCRIBER CTA: 'Subscribe for daily trading alerts before the market opens! 📈'"
             ),
             "meme_news": (
-                "FORMAT: Latest Viral Meme News, Internet Pop Culture Drama & Sarcastic Hot Takes (Not dry facts!).\n"
+                "FORMAT: Latest Viral Meme News, Internet Pop Culture Drama & Sarcastic Hot Takes (Category ID: '23').\n"
                 "Focus on breaking viral internet drama, trending X/TikTok memes, celebrity viral chaos, funny AI meme trends, and sarcastic comedic commentary.\n"
-                "HOOK (0-3s): Scroll-stopping viral meme news hook (e.g. 'The internet is currently losing its mind over this unbelievable viral drama...').\n"
-                "ENDING & SUBSCRIBER CTA: Hilarious meme hot take + CTA: 'Comment your reaction and subscribe for daily internet meme news! 🔥'"
+                "HOOK (0-2s): Scroll-stopping viral meme news hook (e.g. 'The internet is currently losing its mind over this unbelievable viral drama...').\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Hilarious internet hot take ('Like if the internet went too far with this').\n"
+                "INFINITE LOOP ENDING: Last dramatic sentence connects back to the opening hook.\n"
+                "PINNED COMMENT: 'Who was in the right here? Team A or Team B?'\n"
+                "SUBSCRIBER CTA: 'Subscribe for daily internet drama updates! 🔥'"
             ),
             "mind_bending_facts": (
-                "FORMAT: Mind-Bending Cosmic & Human Anomalies.\n"
+                "FORMAT: Mind-Bending Cosmic & Human Anomalies (Category ID: '27').\n"
                 "Focus on unbelievable secrets about the universe, human body, or high tech that shock the brain.\n"
-                "HOOK (0-3s): Mind-blowing scroll stopper.\n"
-                "ENDING & SUBSCRIBER CTA: CTA: 'Subscribe for daily brain upgrades.'"
+                "HOOK (0-2s): Mind-blowing scroll stopper (e.g. 'There is a place on Earth where gravity physically works backwards...').\n"
+                "PACING: 5 to 7 rapid visual segments (2.5-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Shocking scientific fact ('Like this video if you didn't know this existed').\n"
+                "INFINITE LOOP ENDING: Final fact loops seamlessly into the opening statement.\n"
+                "PINNED COMMENT: 'Did you know this before watching? Tell us below!'\n"
+                "SUBSCRIBER CTA: 'Subscribe for daily brain upgrades.'"
+            ),
+            "kids_animation_curiosity": (
+                "FORMAT: Ultra-Viral Kids & Family Curiosity / Wild Animal & Science Wonders (Category ID: '27' or '24').\n"
+                "Focus on captivating, wonder-filled fun facts about wild animals, giant dinosaurs, outer space mysteries, and crazy nature secrets that kids, teens, and families find addictive.\n"
+                "HOOK (0-2s): High-energy, wonder-filled question (e.g. 'Did you know that an octopus actually has THREE hearts and BLUE blood?!').\n"
+                "PACING: 5 to 7 bright, colorful, fast-paced visual segments (2-3.5s per cut).\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Fun, kid-friendly like prompt ('Smash that like button if you love animals! 🐾').\n"
+                "INFINITE LOOP ENDING: The closing fun fact seamlessly loops right back into the opening wonder hook for endless rewatches.\n"
+                "PINNED COMMENT: 'What is your all-time favorite animal? Comment 1 for Lion, 2 for Shark, or type your favorite below! 🌟'\n"
+                "SUBSCRIBER CTA: 'Subscribe to explore the wildest animal wonders every single day! 🦁'"
+            ),
+            "kids_riddle_challenge": (
+                "FORMAT: Interactive Kids & Teen Riddle / Brain Challenge (Category ID: '27').\n"
+                "Focus on fun visual riddles, countdown challenges, or 'Can You Spot The Difference' brain games that compel kids and teens to watch repeatedly.\n"
+                "HOOK (0-2s): High-stakes riddle challenge (e.g. 'Only 3% of kids can solve this riddle before the 5-second timer runs out! Can you?').\n"
+                "PACING: 5 to 7 rapid clue segments with ticking tension.\n"
+                "ENGAGEMENT / LIKE TRIGGER (70-80%): Challenge trigger ('Hit like if you figured it out before the answer!').\n"
+                "INFINITE LOOP ENDING: The solution reveal leads smoothly back into the opening challenge hook.\n"
+                "PINNED COMMENT: 'Did you guess it in time? Be honest and drop your answer below! 👇🧠'\n"
+                "SUBSCRIBER CTA: 'Subscribe to test your brain with daily riddle challenges!'"
             )
-        }.get(style, "FORMAT: Dark History & Eerie Unsolved Mysteries.")
+        }.get(style, "FORMAT: Dark History & Eerie Unsolved Mysteries (Category ID: '24').")
 
         prompt = f"""
-You are an World-Class YouTube Shorts Algorithm Growth Strategist and Viral Content Creator.
-I want to make a high-retention 20-30 second vertical Short about the topic: "{topic}".
+You are a World-Class YouTube Shorts Algorithm Growth Strategist and Viral Content Creator.
+I want to make a viral 20-30 second vertical Short about the topic: "{topic}".
 
 Viral Style & Execution Guide:
 {style_instructions}
@@ -263,15 +239,19 @@ Here are top viral competitor Shorts in this niche:
 {comp_context}
 
 Task:
-Generate a ScriptPackage optimized for extreme watch retention (>90%), high subscriber conversion, and viral click-through rate.
+Generate a ScriptPackage optimized for extreme watch retention (>100% via seamless looping), viral engagement spikes (likes & comments), and high subscriber conversions.
 
-CRITICAL VIRAL CONSTRAINTS:
-1. The total spoken text across ALL segments (sum of 'narration' fields) MUST be between 50 and 70 words (strictly 20-30 seconds speech duration).
-2. The opening 2 seconds MUST grab attention instantly with a high-curiosity hook.
-3. Include an explicit subscriber call-to-action in the final segment tailored to the style.
-4. In 'video_description' fields, describe vivid looping visual scenes, dark atmospheric backgrounds, dramatic lighting, or abstract motion graphics.
-5. In 'pexels_query' fields, output a simple 2-3 word search query representing cinematic stock video matching the segment (e.g. 'dark forest mist', 'brain glowing', 'storm ocean', 'scary doorway').
-6. In 'tone' fields, specify vocal delivery instructions (e.g. 'dramatic whisper', 'urgent serious', 'mysterious slow', 'confident bold').
+CRITICAL VIRAL ALGORITHM CONSTRAINTS:
+1. TOTAL WORD COUNT & PACING: Total spoken words across ALL segments (sum of 'narration' fields) MUST strictly be between 50 and 70 words. Split into 5 to 7 snappy segments (2.5 to 3.5 seconds each) so visual cuts remain rapid and dynamic.
+2. 0-2s SCROLL-STOP HOOK: Segment 1 must immediately grab attention with an irresistible hook, question, or provocative statement. No filler greetings!
+3. INFINITE LOOP MECHANISM: The final sentence in the last segment MUST grammatically and logically bridge directly into the opening hook line of segment 1. This trick encourages viewers to rewatch automatically, supercharging the Average Percentage Viewed (APV > 100%).
+4. ENGAGEMENT LIKE TRIGGER: Around the 70-80% mark (segment 4 or 5), integrate a punchy, emotional like trigger ("Drop a like if...", "Hit like if...").
+5. HIGH-CONVERTING SUBSCRIBER CTA: Deliver an urgent, benefit-driven subscriber CTA in the closing segment.
+6. PINNED COMMENT: Provide an engaging discussion, dilemma, or debate question in 'pinned_comment' designed to provoke tons of replies in the comment section.
+7. CATEGORY ID: Set 'category_id' to the best matching numeric YouTube category ('23' Comedy, '24' Entertainment, '25' News/Politics, '27' Education, '28' Tech).
+8. TITLE: Keep under 50 characters, high CTR, and end with '#shorts #viral'.
+9. VISUALS & PEXELS: In 'pexels_query' fields, output a simple 2-3 word query for cinematic stock video matching the segment (e.g. 'dark forest mist', 'brain glowing', 'storm ocean', 'scary doorway').
+10. TONE: In 'tone' fields, specify vocal delivery instructions (e.g. 'urgent serious', 'dramatic whisper', 'mysterious slow', 'confident bold').
 """
 
         response = client.models.generate_content(
@@ -296,66 +276,6 @@ CRITICAL VIRAL CONSTRAINTS:
                 raw_json = json.loads(response.text)
                 return ScriptPackage(**raw_json)
             raise RuntimeError(f"Failed to generate structured script: {str(e)}")
-
-    def generate_funny_script(
-        self,
-        topic: Optional[str] = None,
-        funny_format: str = "pov",
-        previous_shorts: List[dict] = [],
-        competitor_shorts: List[dict] = [],
-        api_key_override: Optional[str] = None
-    ) -> ScriptPackage:
-        """
-        Generates a hilarious comedy script optimized for viral YouTube Shorts (high temperature 0.85).
-        """
-        client = self._get_client(api_key_override)
-        if not client:
-            raise ValueError("Gemini API key is not configured. Please add it to your settings.")
-
-        format_instructions = {
-            "pov": "POV / Relatable Comedy style. Focus on funny everyday situations that everyone experiences but nobody talks about.",
-            "expectation_vs_reality": "Expectation vs Reality style. Contrast an ideal situation with absurdly disappointing reality.",
-            "sarcastic": "Sarcastic & Witty Life Advice. Use dry humor, ironies, and deadpan sarcasm.",
-            "plot_twist": "Absurd Plot Twist. Start completely serious for 5 seconds, then deliver a hilarious unexpected turn.",
-            "meme": "Meme Reaction style. Rapid funny commentary paired with funny stock reaction clips.",
-            "animal_funny_fails": "Animal Funny Fails style. Hilarious animal clips (cats failing jumps, silly dogs, clumsy pets) with witty play-by-play commentary and comedic timing."
-        }.get(funny_format, "POV / Relatable Comedy style.")
-
-        topic_instruction = f'about the topic: "{topic}"' if topic and topic.strip() else 'about a brand new, wildly creative and viral comedy topic invented by you based on current internet humor trends'
-
-        prompt = f"""
-You are a World-Class Standup Comedian and Viral YouTube Shorts Creator.
-Generate a hilarious, laugh-out-loud funny 20-30 second vertical video script {topic_instruction}.
-
-Comedy Format: {format_instructions}
-
-CRITICAL COMEDY CONSTRAINTS:
-1. Opening Hook (0-3s): Must grab attention immediately with a relatable or absurd line.
-2. Total word count across ALL segments MUST be between 50 and 70 words so the speech finishes in 20-30 seconds.
-3. Include a hilarious punchline around the 15-20 second mark.
-4. Ensure the final sentence loops seamlessly back into the first sentence for infinite replay value.
-5. In 'pexels_query' fields, output search queries for funny stock videos, reaction memes, or humorous animal/human expressions (e.g. 'funny confused dog', 'dramatic reaction', 'shocked person').
-6. In 'tone' fields, specify comedic delivery instructions (e.g., 'sarcastic', 'deadpan', 'dramatic whisper', 'over-enthusiastic').
-"""
-
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=ScriptPackage,
-                temperature=0.85,
-            ),
-        )
-
-        try:
-            data = json.loads(response.text)
-            return ScriptPackage(**data)
-        except Exception as e:
-            if hasattr(response, "text"):
-                raw_json = json.loads(response.text)
-                return ScriptPackage(**raw_json)
-            raise RuntimeError(f"Failed to generate funny script: {str(e)}")
 
     def suggest_viral_ideas(
         self,
@@ -425,116 +345,54 @@ Suggest exactly 3 viral Short concepts across these high-converting formats. Ret
                     pass
             return []
 
-    def generate_10_viral_ideas(
+    def refine_script_for_virality(
         self,
-        previous_shorts: List[dict],
-        competitor_shorts: List[dict],
-        api_key_override: Optional[str] = None
-    ) -> List[dict]:
+        package: ScriptPackage,
+        target_min_words: int = 48,
+        target_max_words: int = 70,
+        api_key_override: Optional[str] = None,
+    ) -> ScriptPackage:
         """
-        Suggests exactly 10 viral Short concepts based on channel history and competitors using Gemini.
+        Quality-gate refinement pass: tightens pacing to 48-70 spoken words (20-28s),
+        sharpens the 0-2s scroll-stopping hook, and ensures a seamless loop ending.
         """
+        word_count = sum(len((seg.narration or "").split()) for seg in package.segments)
+        if target_min_words <= word_count <= target_max_words and len(package.segments) >= 4:
+            return package
+
         client = self._get_client(api_key_override)
         if not client:
-            raise ValueError("Gemini API key is not configured. Please add it to your settings.")
-
-        # Prepare context summaries
-        prev_context = ""
-        if previous_shorts:
-            prev_context = "My previous Shorts performance:\n"
-            for s in previous_shorts[:15]:
-                prev_context += f"- Title: '{s.get('title')}' | Views: {s.get('views', 0)} | Likes: {s.get('likes', 0)}\n"
-        else:
-            prev_context = "No previous Shorts data available. This is a fresh channel.\n"
-
-        comp_context = ""
-        if competitor_shorts:
-            comp_context = "Top viral competitor Shorts in our niche:\n"
-            for s in competitor_shorts[:15]:
-                comp_context += f"- Title: '{s.get('title')}' | Views: {s.get('views', 0)} | Description: {s.get('description', '')[:100]}...\n"
-        else:
-            comp_context = "No competitor Shorts data provided. Focus on universal high-converting hook patterns.\n"
+            return package
 
         prompt = f"""
-You are an expert YouTube Shorts Channel Growth Consultant and viral content creator.
-Analyze our channel's performance and competitor trends, and suggest exactly 10 viral Short concepts.
-Avoid generic facts or overused categories. Focus on high-retention viral formats (e.g. Dark History Mysteries, Dark Psychology Secrets, Impossible Survival Dilemmas / Would You Rather, Sci-Fi What-If Scenarios, disturbing ocean mysteries, or Reddit Story Twists) that naturally make viewers stop scrolling, rewatch, and subscribe.
+You are an elite YouTube Shorts Retention Editor.
+This script package currently has {word_count} total spoken words across {len(package.segments)} segments.
+Rewrite the segments so the total spoken word count across ALL `narration` fields is STRICTLY between {target_min_words} and {target_max_words} words (5 to 7 rapid segments, ~20-28 seconds total).
 
-Our channel's previous performance:
-{prev_context}
+Requirements:
+1. Segment 1 must be an instant 0-2s scroll-stopping hook with zero filler greetings.
+2. Keep the exact core topic, title, and style intent.
+3. The final sentence of the last segment must loop seamlessly back into Segment 1.
+4. Keep `pexels_query` concise (2-3 cinematic visual keywords per segment).
 
-Top viral competitor Shorts:
-{comp_context}
-
-Task:
-Suggest exactly 10 viral Short concepts across these formats. Return them structured in JSON matching the response schema, containing exactly 10 items in the list.
+Current ScriptPackage JSON:
+{package.model_dump_json()}
 """
-
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=IdeaList,
-                temperature=0.85,
-            ),
-        )
-
         try:
+            response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=ScriptPackage,
+                    temperature=0.6,
+                ),
+            )
             data = json.loads(response.text)
-            return data.get("suggestions", [])
+            return ScriptPackage(**data)
         except Exception as e:
-            print(f"Error parsing 10 viral ideas suggestions: {e}")
-            if hasattr(response, "text"):
-                try:
-                    raw = json.loads(response.text)
-                    return raw.get("suggestions", [])
-                except:
-                    pass
-            return []
-
-    def generate_custom_details(
-        self,
-        title: str,
-        description: str,
-        api_key_override: Optional[str] = None
-    ) -> CustomVideoDetails:
-        """
-        Generates custom video details (Idea details, visual prompt, and narration) from a user-supplied title and description.
-        """
-        client = self._get_client(api_key_override)
-        if not client:
-            raise ValueError("Gemini API key is not configured. Please add it to settings.")
-
-        prompt = f"""
-You are an expert AI Video Producer. 
-I am designing a viral Short video. I will give you a title and description, and you will generate:
-1. 'idea_description': A detailed description explaining the core concept/idea and the hook strategy.
-2. 'visual_prompt': A detailed, frame-by-frame visual prompt describing particle movements, coordinates, vortexes, waves, or camera zooms to pass to the video generator.
-3. 'narration': The exact voiceover narration script. The total spoken text must be strictly between 50 and 70 words (guaranteeing a 20-30s duration).
-
-Input Video Title: "{title}"
-Input Video Description: "{description}"
-
-Task:
-Generate the CustomVideoDetails JSON package. Make the narration text highly engaging and natural.
-"""
-
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=CustomVideoDetails,
-                temperature=0.75,
-            ),
-        )
-
-        try:
-            data = json.loads(response.text)
-            return CustomVideoDetails(**data)
-        except Exception as e:
-            raise RuntimeError(f"Failed to generate structured custom details: {str(e)}")
+            print(f"Script refinement skipped due to error: {e}")
+            return package
 
     def generate_youtube_metadata(
         self,
@@ -588,10 +446,17 @@ Generate the VideoMetadataResponse JSON. Make tags highly relevant to search tra
             print(f"Error generating YouTube metadata via Gemini: {e}")
             return VideoMetadataResponse(tags=["shorts", "video"], category_id="24")
 
-    def generate_trending_keywords(self, api_key_override: Optional[str] = None) -> List[str]:
+    def generate_trending_keywords(
+        self,
+        api_key_override: Optional[str] = None,
+        previous_shorts: Optional[List[dict]] = None,
+    ) -> List[str]:
         """
-        Uses Gemini AI to dynamically generate 5 high-converting, trending search keywords for YouTube Shorts.
+        Uses Gemini AI to dynamically generate 6 high-converting, trending search keywords
+        informed by the channel's own top-performing Shorts and current viral niches.
         """
+        import random
+
         client = self._get_client(api_key_override)
         fallback = [
             "trending trading market shock",
@@ -606,16 +471,33 @@ Generate the VideoMetadataResponse JSON. Make tags highly relevant to search tra
             "unsolved mysteries chilling",
             "impossible survival choices",
             "mind bending what if scenarios",
-            "viral funny pov meme trend"
+            "viral funny pov meme trend",
         ]
         random.shuffle(fallback)
         if not client:
             return fallback
 
-        prompt = """
+        channel_context = ""
+        if previous_shorts:
+            ranked = sorted(
+                previous_shorts,
+                key=lambda s: (s.get("views", 0) * (1 + ((s.get("likes", 0) + s.get("comments", 0)) / max(s.get("views", 1), 1)))),
+                reverse=True,
+            )[:5]
+            lines = [
+                f"- '{s.get('title', '')}' ({s.get('views', 0)} views, {s.get('likes', 0)} likes)"
+                for s in ranked
+            ]
+            channel_context = (
+                "\nOur channel's current top-performing Shorts (lean 2-3 keywords toward what already converts for our audience):\n"
+                + "\n".join(lines)
+                + "\n"
+            )
+
+        prompt = f"""
 You are an expert YouTube Shorts Algorithm Growth Strategist, Geopolitical Analyst, Financial Trader, & Internet Meme Expert.
 Generate 6 high-converting, viral search keywords/topics for YouTube Shorts right now.
-
+{channel_context}
 CRITICAL INSTRUCTIONS:
 - Do NOT focus on just one single topic or just dry static facts!
 - Provide a DIVERSE, BALANCED MIX of viral search topics across ALL of the following niches:
@@ -624,6 +506,7 @@ CRITICAL INSTRUCTIONS:
   3. Latest Geopolitical News & World Events (international power moves, trade wars, diplomatic shifts).
   4. Dark Psychology & Mind Games (subconscious tricks, human behavior secrets).
   5. Mind-Bending Science & Hypothetical Scenarios.
+  6. Viral Kids & Family Curiosity (crazy wild animal secrets, giant dinosaurs, outer space mysteries, fun riddles for kids & teens that drive massive reach and repeat views).
 
 Return the structured response matching the TrendingKeywordsResponse schema.
 """

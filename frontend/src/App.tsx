@@ -1,20 +1,15 @@
 import { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
+import SpatialBackground from './components/SpatialBackground';
 import Dashboard from './pages/Dashboard';
-import Generator from './pages/Generator';
-import Library from './pages/Library';
 import Settings from './pages/Settings';
-import Ideas from './pages/Ideas';
-import Quality from './pages/Quality';
-import Queue from './pages/Queue';
 import AutopostAutomation from './pages/AutopostAutomation';
-import ViralRemixer from './pages/ViralRemixer';
-import ViralAnalytics from './pages/ViralAnalytics';
-import FunnyStudio from './pages/FunnyStudio';
 import AutoReplyComments from './pages/AutoReplyComments';
 import DeleteShorts from './pages/DeleteShorts';
 
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+
+type ActiveTab = 'dashboard' | 'autopost' | 'comments' | 'delete_shorts' | 'settings';
 
 export default function App() {
   const navigate = useNavigate();
@@ -23,20 +18,20 @@ export default function App() {
   // Determine active tab dynamically from URL pathname
   const activeTab = (() => {
     const path = location.pathname.replace('/', '');
-    const validTabs = ['dashboard', 'generator', 'library', 'ideas', 'quality', 'settings', 'queue', 'autopost', 'remixer', 'analytics', 'funny_studio', 'comments', 'delete_shorts'];
+    const validTabs: ActiveTab[] = ['dashboard', 'autopost', 'comments', 'delete_shorts', 'settings'];
     
     // Auto-route to settings page if auth query parameters are present (from YouTube OAuth redirect)
     const params = new URLSearchParams(location.search);
     if (params.has('auth')) {
       return 'settings';
     }
-    if (validTabs.includes(path)) {
-      return path as any;
+    if (validTabs.includes(path as ActiveTab)) {
+      return path as ActiveTab;
     }
     return 'dashboard';
-  })() as 'dashboard' | 'generator' | 'library' | 'ideas' | 'quality' | 'settings' | 'queue' | 'autopost' | 'remixer' | 'analytics' | 'funny_studio' | 'comments' | 'delete_shorts';
+  })() as ActiveTab;
 
-  const setActiveTab = (tab: 'dashboard' | 'generator' | 'library' | 'ideas' | 'quality' | 'settings' | 'queue' | 'autopost' | 'remixer' | 'analytics' | 'funny_studio' | 'comments' | 'delete_shorts') => {
+  const setActiveTab = (tab: ActiveTab) => {
     navigate(`/${tab}`);
   };
 
@@ -189,20 +184,29 @@ export default function App() {
     }
   };
 
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
   useEffect(() => {
     fetchStatusAndSettings(true);
+    const toggleHandler = () => setMobileSidebarOpen((prev) => !prev);
+    window.addEventListener('toggle_mobile_sidebar', toggleHandler);
+    return () => window.removeEventListener('toggle_mobile_sidebar', toggleHandler);
   }, []);
 
   return (
-    <div className="app-shell">
-      {/* Fixed Sidebar */}
-      <Sidebar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        status={status}
-        channelName={channelData?.title}
-        channelThumbnail={channelData?.thumbnail}
-      />
+    <>
+      <SpatialBackground />
+      <div className="app-shell">
+        {/* Fixed Floating Glass Sidebar */}
+        <Sidebar
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          status={status}
+          channelName={channelData?.title}
+          channelThumbnail={channelData?.thumbnail}
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+        />
 
       {/* Main Column: Header + Scrollable Content */}
       <div className="main-column">
@@ -220,31 +224,14 @@ export default function App() {
               onStartPosting={handleStartPosting}
             />
           } />
-          <Route path="/generator" element={
-            <Generator 
-              backendUrl={backendUrl} 
-              channelData={channelData}
-              settings={settings}
-            />
+          <Route path="/autopost" element={
+            <AutopostAutomation />
           } />
-          <Route path="/library" element={
-            <Library 
-              backendUrl={backendUrl}
-              youtubeAuthenticated={status.youtube_authenticated}
-              onNavigate={setActiveTab}
-            />
+          <Route path="/comments" element={
+            <AutoReplyComments />
           } />
-          <Route path="/ideas" element={
-            <Ideas 
-              backendUrl={backendUrl} 
-              channelData={channelData}
-              onNavigate={setActiveTab}
-            />
-          } />
-          <Route path="/quality" element={
-            <Quality 
-              backendUrl={backendUrl} 
-            />
+          <Route path="/delete_shorts" element={
+            <DeleteShorts />
           } />
           <Route path="/settings" element={
             <Settings 
@@ -254,59 +241,29 @@ export default function App() {
               onUpdate={fetchStatusAndSettings}
             />
           } />
-          <Route path="/autopost" element={
-            <AutopostAutomation />
-          } />
-          <Route path="/remixer" element={
-            <ViralRemixer 
-              backendUrl={backendUrl} 
-              youtubeAuthenticated={status.youtube_authenticated}
-            />
-          } />
-          <Route path="/analytics" element={
-            <ViralAnalytics 
-              backendUrl={backendUrl} 
-              channelData={channelData}
-              onNavigate={setActiveTab}
-              youtubeAuthenticated={status.youtube_authenticated}
-            />
-          } />
-          <Route path="/queue" element={
-            <Queue 
-              backendUrl={backendUrl} 
-            />
-          } />
-          <Route path="/funny_studio" element={
-            <FunnyStudio
-              backendUrl={backendUrl}
-              channelData={channelData}
-              onNavigate={setActiveTab}
-            />
-          } />
-          <Route path="/comments" element={
-            <AutoReplyComments />
-          } />
-          <Route path="/delete_shorts" element={
-            <DeleteShorts />
-          } />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </div>
 
       {/* ━━━ Global Floating Progress Widget ━━━ */}
       {runningJobs.length > 0 && showProgressWidget && (
-        <div className="fixed bottom-6 right-6 z-[999] w-80 glass-panel border border-violet-500/30 shadow-2xl p-4 bg-[#111114]/95 animate-slide-up flex flex-col gap-3">
-          <div className="flex items-center justify-between border-b border-white/5 pb-2">
+        <div
+          role="region"
+          aria-label="Active background posting jobs"
+          className="fixed bottom-6 right-6 z-[999] w-80 glass-panel border border-emerald-400/35 shadow-glass-lg p-4 animate-slide-up flex flex-col gap-3"
+        >
+          <div className="flex items-center justify-between border-b border-white/10 pb-2">
             <div className="flex items-center gap-2">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-violet-500"></span>
+              <span className="relative flex h-2 w-2" aria-hidden="true">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-violet-300">Posting Status</span>
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-300">Posting Status</span>
             </div>
             <button 
+              type="button"
               onClick={() => setShowProgressWidget(false)}
-              className="text-gray-500 hover:text-white text-xs cursor-pointer bg-transparent border-0"
+              className="text-slate-300 hover:text-white text-xs cursor-pointer bg-transparent border-0 px-2 py-1 rounded-lg"
             >
               Minimize
             </button>
@@ -319,34 +276,35 @@ export default function App() {
               const isFinished = ['completed', 'failed'].includes(job.status);
               
               return (
-                <div key={job.job_id} className="flex flex-col gap-2 border-b border-white/5 pb-2 last:border-0 last:pb-0">
+                <div key={job.job_id} className="flex flex-col gap-2 border-b border-white/10 pb-2 last:border-0 last:pb-0">
                   <div className="flex justify-between items-start gap-2">
-                    <span className="text-xs font-bold text-gray-200 line-clamp-1 flex-1">{title}</span>
-                    <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full ${
-                      job.status === 'completed' ? 'text-emerald-400 bg-emerald-500/10' :
-                      job.status === 'failed' ? 'text-red-400 bg-red-500/10' :
-                      'text-violet-400 bg-violet-500/10 animate-pulse'
+                    <span className="text-xs font-bold text-slate-100 line-clamp-1 flex-1">{title}</span>
+                    <span className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full ${
+                      job.status === 'completed' ? 'text-emerald-200 bg-emerald-500/20' :
+                      job.status === 'failed' ? 'text-red-200 bg-red-500/20' :
+                      'text-sky-200 bg-sky-500/20'
                     }`}>
                       {job.status}
                     </span>
                   </div>
 
-                  <div className="w-full bg-white/5 h-1.5 rounded-full overflow-hidden">
+                  <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
                     <div 
                       className={`h-full rounded-full transition-all duration-300 ${
-                        job.status === 'failed' ? 'bg-red-500' : 'bg-gradient-to-r from-violet-500 to-fuchsia-500'
+                        job.status === 'failed' ? 'bg-red-500' : 'bg-gradient-to-r from-emerald-500 to-sky-400'
                       }`}
                       style={{ width: `${job.progress || 0}%` }}
                     />
                   </div>
 
-                  <div className="flex justify-between items-center text-[10px]">
-                    <span className="text-gray-500 truncate max-w-[200px]" title={latestLog}>{latestLog}</span>
-                    <span className="text-violet-400 font-bold font-mono">{job.progress || 0}%</span>
+                  <div className="flex justify-between items-center text-[11px]">
+                    <span className="text-slate-400 truncate max-w-[200px]" title={latestLog}>{latestLog}</span>
+                    <span className="text-emerald-300 font-bold font-mono tabular-nums">{job.progress || 0}%</span>
                   </div>
 
                   {isFinished && (
                     <button
+                      type="button"
                       onClick={() => {
                         setActivePostings(prev => {
                           const next = { ...prev };
@@ -354,7 +312,7 @@ export default function App() {
                           return next;
                         });
                       }}
-                      className="text-[9px] font-bold text-gray-400 hover:text-white mt-1 border border-white/5 hover:border-white/10 rounded py-1 text-center transition-all cursor-pointer bg-transparent"
+                      className="text-[11px] font-semibold text-slate-300 hover:text-white mt-1 border border-white/10 hover:border-white/25 rounded-lg py-1.5 text-center transition-colors cursor-pointer bg-transparent"
                     >
                       Clear Progress
                     </button>
@@ -369,12 +327,13 @@ export default function App() {
       {/* ━━━ Global Floating Minimized Tab ━━━ */}
       {runningJobs.length > 0 && !showProgressWidget && (
         <button 
+          type="button"
           onClick={() => setShowProgressWidget(true)}
-          className="fixed bottom-6 right-6 z-[999] glass-panel border border-violet-500/30 px-4 py-2.5 rounded-xl bg-violet-950/20 hover:bg-violet-950/40 text-violet-300 text-xs font-bold flex items-center gap-2 shadow-2xl transition-all hover:scale-105 cursor-pointer animate-float"
+          className="fixed bottom-6 right-6 z-[999] glass-panel border border-emerald-400/35 px-4 py-2.5 rounded-xl text-emerald-200 text-xs font-bold flex items-center gap-2 shadow-glass-lg transition-transform hover:-translate-y-0.5 cursor-pointer"
         >
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-violet-500"></span>
+          <span className="relative flex h-2 w-2" aria-hidden="true">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
           </span>
           Posting progress ({runningJobs.filter(j => !['completed', 'failed'].includes(j.status)).length} active)
         </button>
@@ -382,14 +341,18 @@ export default function App() {
 
       {/* ━━━ Global Posting Toast ━━━ */}
       {postingToast && (
-        <div className={`fixed top-4 right-4 z-50 p-4 rounded-xl shadow-2xl border text-sm max-w-sm animate-slide-in ${
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed top-5 right-5 z-50 p-4 rounded-2xl backdrop-blur-xl shadow-2xl border text-sm max-w-sm animate-slide-in ${
           postingToast.type === 'success' 
-            ? 'bg-emerald-950/90 border-emerald-500/30 text-emerald-300' 
-            : 'bg-red-950/90 border-red-500/30 text-red-300'
+            ? 'bg-emerald-950/85 border-emerald-400/40 text-emerald-100' 
+            : 'bg-red-950/85 border-red-400/40 text-red-100'
         }`}>
           {postingToast.message}
         </div>
       )}
     </div>
+    </>
   );
 }

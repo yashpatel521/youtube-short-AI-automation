@@ -368,10 +368,32 @@ class YouTubeService:
             print(f"Error scraping public search: {e}")
             return []
 
+    @staticmethod
+    def _parse_iso_duration(duration_str: str) -> int:
+        """Parses an ISO-8601 duration string (e.g. 'PT28S', 'PT1M5S') into seconds."""
+        seconds = 0
+        if not duration_str:
+            return 0
+        if "M" in duration_str:
+            parts = duration_str.split("M")
+            try:
+                seconds += int(parts[0].replace("PT", "")) * 60
+                if "S" in parts[1]:
+                    seconds += int(parts[1].replace("S", ""))
+            except ValueError:
+                return 0
+        elif "S" in duration_str:
+            try:
+                seconds += int(duration_str.replace("PT", "").replace("S", ""))
+            except ValueError:
+                return 0
+        return seconds
+
     def search_competitor_shorts(self, keyword: str) -> List[Dict[str, Any]]:
         """
-        Searches YouTube for top competitor Shorts matching the keyword.
-        Fetches statistics for analysis. Falls back to public scraper if not authenticated.
+        Searches YouTube for recent, high-performing Shorts matching `keyword`.
+        Prefers recent viral Shorts (<= 65s) published in the last 90 days, falling
+        back to all-time high-view Shorts and public search if needed.
         """
         if not self.is_authenticated():
             print("OAuth not active. Falling back to public search scraper...")
@@ -379,40 +401,66 @@ class YouTubeService:
 
         try:
             youtube = self.get_client()
+            published_after = (
+                datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=90)
+            ).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-            # Search for videos with keyword, filtering for short videos (less than 4 min)
             search_response = youtube.search().list(
                 part="snippet",
-                q=f"{keyword} shorts",
+                q=f"{keyword} #shorts",
                 type="video",
-                videoDuration="short",  # Less than 4 minutes
-                maxResults=10,
-                order="viewCount"  # Get high performing ones
+                videoDuration="short",
+                publishedAfter=published_after,
+                maxResults=12,
+                order="viewCount",
             ).execute()
 
             video_ids = [
                 item["id"]["videoId"]
                 for item in search_response.get("items", [])
-                if item["id"].get("videoId")
+                if item.get("id", {}).get("videoId")
             ]
+
+            # Fall back to broader search if recent 90-day window has too few hits
+            if len(video_ids) < 3:
+                fallback_response = youtube.search().list(
+                    part="snippet",
+                    q=f"{keyword} shorts",
+                    type="video",
+                    videoDuration="short",
+                    maxResults=12,
+                    order="viewCount",
+                ).execute()
+                for item in fallback_response.get("items", []):
+                    vid = item.get("id", {}).get("videoId")
+                    if vid and vid not in video_ids:
+                        video_ids.append(vid)
 
             competitors = []
             if video_ids:
                 videos_response = youtube.videos().list(
                     part="snippet,statistics,contentDetails",
-                    id=",".join(video_ids)
+                    id=",".join(video_ids[:15]),
                 ).execute()
 
                 for item in videos_response.get("items", []):
+                    duration_sec = self._parse_iso_duration(
+                        item.get("contentDetails", {}).get("duration", "")
+                    )
+                    # Exclude non-Short videos longer than 65s when duration is known
+                    if duration_sec > 65:
+                        continue
+
                     competitors.append({
                         "id": item["id"],
                         "title": item["snippet"]["title"],
                         "description": item["snippet"]["description"],
                         "publishedAt": item["snippet"]["publishedAt"],
+                        "duration": duration_sec,
                         "views": int(item["statistics"].get("viewCount", 0)),
                         "likes": int(item["statistics"].get("likeCount", 0)),
                         "comments": int(item["statistics"].get("commentCount", 0)),
-                        "tags": item["snippet"].get("tags", [])
+                        "tags": item["snippet"].get("tags", []),
                     })
             return competitors
 
@@ -473,68 +521,6 @@ class YouTubeService:
 
             video_id = response["id"]
 
-            # Auto-detect playlist ID from database if story name is present in filename
-            if not playlist_id and video_path:
-                try:
-                    normalized_path = str(video_path).replace("\\", "/")
-                    if "story_" in normalized_path:
-                        parts = normalized_path.split("/")
-                        story_part = next((p for p in parts if p.startswith("story_")), None)
-                        if story_part:
-                            story_id = story_part.replace("story_", "")
-                            from app.services.db_service import DBService
-                            db_svc = DBService()
-                            stories = db_svc.get_stories()
-                            story = next((s for s in stories if s["id"] == story_id), None)
-                            if story and story.get("youtube_playlist_id"):
-                                playlist_id = story["youtube_playlist_id"]
-                                print(f"[YouTube Playlist] Auto-detected playlist ID: {playlist_id}")
-                except Exception as auto_err:
-                    print(f"[YouTube Playlist] Auto-detect failed: {auto_err}")
-
-            # Add to playlist if playlist ID is present
-            if playlist_id:
-                try:
-                    self.add_video_to_playlist(playlist_id, video_id)
-                    print(f"[YouTube Playlist] Added video {video_id} to playlist {playlist_id}")
-                except Exception as pl_err:
-                    print(f"[YouTube Playlist] Failed to add video to playlist: {pl_err}")
-
-            # Auto-detect thumbnail path from first scene's image
-            thumbnail_path = None
-            if video_path:
-                try:
-                    normalized_path = str(video_path).replace("\\", "/")
-                    if "story_" in normalized_path:
-                        parts = normalized_path.split("/")
-                        story_part = next((p for p in parts if p.startswith("story_")), None)
-                        if story_part:
-                            story_id = story_part.replace("story_", "")
-                            chapter_part = next((p for p in parts if p.startswith("chapter_")), None)
-                            if chapter_part:
-                                chapter_idx = int(chapter_part.replace("chapter_", ""))
-                                from app.services.db_service import DBService
-                                db_svc = DBService()
-                                stories = db_svc.get_stories()
-                                story = next((s for s in stories if s["id"] == story_id), None)
-                                if story and chapter_idx < len(story["chapters"]):
-                                    chapter = story["chapters"][chapter_idx]
-                                    first_scene = next((s for s in chapter.get("scenes", []) if s.get("image_url")), None)
-                                    if first_scene:
-                                        candidate_path = TEMP_DIR / first_scene["image_url"]
-                                        if candidate_path.exists():
-                                            thumbnail_path = str(candidate_path)
-                                            print(f"[YouTube Thumbnail] Auto-detected thumbnail: {thumbnail_path}")
-                except Exception as thumb_err:
-                    print(f"[YouTube Thumbnail] Auto-detect failed: {thumb_err}")
-
-            # Upload thumbnail if found
-            if thumbnail_path:
-                try:
-                    self.upload_thumbnail(video_id, thumbnail_path)
-                except Exception as thumb_up_err:
-                    print(f"[YouTube Thumbnail] Upload failed: {thumb_up_err}")
-
             return {
                 "success": True,
                 "video_id": video_id,
@@ -544,76 +530,6 @@ class YouTubeService:
 
         except Exception as e:
             return {"success": False, "error": f"Failed to upload video: {str(e)}"}
-
-    def create_playlist(self, title: str, description: str = "") -> Optional[str]:
-        """Creates a new YouTube playlist using the story title, returns the Playlist ID."""
-        try:
-            youtube = self.get_client()
-            body = {
-                "snippet": {
-                    "title": title,
-                    "description": description,
-                    "tags": ["story", "shorts", "ai"],
-                    "defaultLanguage": "en"
-                },
-                "status": {
-                    "privacyStatus": "public"
-                }
-            }
-            request = youtube.playlists().insert(
-                part="snippet,status",
-                body=body
-            )
-            response = request.execute()
-            return response.get("id")
-        except Exception as e:
-            print(f"Error creating YouTube playlist: {e}")
-            return None
-
-    def add_video_to_playlist(self, playlist_id: str, video_id: str) -> bool:
-        """Adds a video ID to the specified playlist ID."""
-        try:
-            youtube = self.get_client()
-            body = {
-                "snippet": {
-                    "playlistId": playlist_id,
-                    "resourceId": {
-                       "kind": "youtube#video",
-                       "videoId": video_id
-                    }
-                }
-            }
-            request = youtube.playlistItems().insert(
-                part="snippet",
-                body=body
-            )
-            request.execute()
-            return True
-        except Exception as e:
-            print(f"Error adding video to playlist: {e}")
-            return False
-
-    def upload_thumbnail(self, video_id: str, thumbnail_path: str) -> bool:
-        """Uploads a custom thumbnail image file for the specified video ID."""
-        if not os.path.exists(thumbnail_path):
-            print(f"[YouTube Thumbnail] File not found: {thumbnail_path}")
-            return False
-        try:
-            youtube = self.get_client()
-            media = MediaFileUpload(
-                thumbnail_path,
-                mimetype="image/png" if thumbnail_path.endswith(".png") else "image/jpeg"
-            )
-            request = youtube.thumbnails().set(
-                videoId=video_id,
-                media_body=media
-            )
-            request.execute()
-            print(f"[YouTube Thumbnail] Successfully uploaded thumbnail for video {video_id}")
-            return True
-        except Exception as e:
-            print(f"[YouTube Thumbnail] Failed to upload thumbnail: {e}")
-            return False
 
     def fetch_channel_comments(self, max_results: int = 50) -> List[Dict[str, Any]]:
         """Fetches top-level comments across channel videos via YouTube Data API v3."""
@@ -783,5 +699,70 @@ class YouTubeService:
         except Exception as e:
             print(f"[YouTube Service] Error deleting live video {video_id}: {e}")
             return {"success": False, "error": str(e)}
+
+    def post_video_comment(self, video_id: str, comment_text: str) -> Dict[str, Any]:
+        """
+        Posts a top-level engagement/discussion comment to a YouTube video.
+        Used to stimulate discussion, increase comment count, and keep viewers looping the video.
+        """
+        if not comment_text or not video_id:
+            return {"success": False, "reason": "empty video_id or comment"}
+
+        if not self.is_authenticated() or video_id.startswith("mock_"):
+            try:
+                print(f"[YouTube Service] Mock posted comment to {video_id}: '{comment_text}'")
+            except Exception:
+                safe_text = comment_text.encode('ascii', 'backslashreplace').decode('ascii')
+                print(f"[YouTube Service] Mock posted comment to {video_id}: '{safe_text}'")
+            return {"success": True, "mock": True, "video_id": video_id, "comment": comment_text}
+
+        try:
+            youtube = self.get_client()
+            body = {
+                "snippet": {
+                    "videoId": video_id,
+                    "topLevelComment": {
+                        "snippet": {
+                            "textOriginal": comment_text
+                        }
+                    }
+                }
+            }
+            res = youtube.commentThreads().insert(
+                part="snippet",
+                body=body
+            ).execute()
+            comment_id = res.get("id")
+            print(f"[YouTube Service] Successfully posted discussion comment (ID: {comment_id}) on {video_id}")
+            return {"success": True, "comment_id": comment_id, "comment": comment_text}
+        except Exception as e:
+            try:
+                print(f"[YouTube Service] Failed to post comment to {video_id}: {e}")
+            except Exception:
+                pass
+            return {"success": False, "error": str(e)}
+
+    def like_video(self, video_id: str) -> Dict[str, Any]:
+        """
+        Likes a YouTube video via YouTube Data API (videos().rate).
+        Gives the uploaded Short its first like automatically to boost early engagement signals.
+        """
+        if not video_id:
+            return {"success": False, "reason": "empty video_id"}
+
+        if not self.is_authenticated() or video_id.startswith("mock_"):
+            print(f"[YouTube Service] Mock liked video ID: {video_id}")
+            return {"success": True, "mock": True, "video_id": video_id}
+
+        try:
+            youtube = self.get_client()
+            youtube.videos().rate(id=video_id, rating="like").execute()
+            print(f"[YouTube Service] Successfully liked video {video_id}")
+            return {"success": True, "video_id": video_id}
+        except Exception as e:
+            print(f"[YouTube Service] Failed to like video {video_id}: {e}")
+            return {"success": False, "error": str(e)}
+
+
 
 
